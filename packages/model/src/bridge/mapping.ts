@@ -13,6 +13,7 @@ import { LAYOUT_INSET, layoutGraph } from '../layout/layered';
 import type { Bounds } from '../paint/figures';
 import { NOTE_STYLE } from '../paint/sticky';
 import { diagnoseSource, hasRefusal } from './diagnose';
+import { convertMermaid } from './mermaid';
 import { mapSequence } from './sequence';
 import {
   edgeHeads,
@@ -113,7 +114,9 @@ export const mapSource = (
   style: Style,
   existing: readonly Shape[]
 ): SourceMapping => {
-  const { diagram } = parse(source);
+  const converted = convertMermaid(source);
+  const effective = converted?.text ?? source;
+  const { diagram } = parse(effective);
   const diagnostics = diagnoseSource(source);
 
   if (hasRefusal(diagnostics)) {
@@ -121,7 +124,7 @@ export const mapSource = (
   }
 
   if (diagram.kind === 'sequence') {
-    const title = titleTextOf(source, diagram);
+    const title = titleTextOf(effective, diagram);
     const insetTop = LAYOUT_INSET + (title === '' ? 0 : TITLE_SHIFT);
     const shapes = mapSequence(diagram, frame, style, existing, insetTop);
 
@@ -148,7 +151,7 @@ export const mapSource = (
     return { diagnostics, shapes: [] };
   }
 
-  const title = titleTextOf(source, diagram);
+  const title = titleTextOf(effective, diagram);
   const used = new Set(existing.map((shape) => shape.id));
 
   if (diagram.nodes.length === 0) {

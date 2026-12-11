@@ -146,28 +146,30 @@ describe('diagnosing a source', () => {
     }
   });
 
-  it('refuses a Mermaid header as Mermaid, in its own words', () => {
-    const diagnostics = diagnoseSource('sequenceDiagram\nA->>B');
-
-    expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0]?.message).toBe(
-      "Mermaid sequenceDiagram diagrams aren't supported yet"
-    );
-    expect(stamps('sequenceDiagram\nA->>B')).toBe(false);
+  it('converts a Mermaid sequence instead of refusing it', () => {
+    expect(diagnoseSource('sequenceDiagram\nA->>B')).toEqual([]);
+    expect(stamps('sequenceDiagram\nA->>B')).toBe(true);
   });
 
-  it('refuses graph and flowchart only with a Mermaid direction', () => {
-    expect(messagesOf('graph TD\nA-->B')).toEqual([
-      "Mermaid graph diagrams aren't supported yet",
-    ]);
-    expect(messagesOf('flowchart LR\nA-->B')).toEqual([
-      "Mermaid flowchart diagrams aren't supported yet",
-    ]);
-    expect(stamps('graph TD\nA-->B')).toBe(false);
+  it('converts graph and flowchart with a Mermaid direction, never bare ones', () => {
+    expect(diagnoseSource('graph TD\nA-->B')).toEqual([]);
+    expect(diagnoseSource('flowchart LR\nA-->B')).toEqual([]);
+    expect(stamps('graph TD\nA-->B')).toBe(true);
+    expect(stamps('flowchart LR\nA-->B')).toBe(true);
     // Bare, both words are native Kiyora headers.
     expect(diagnoseSource('flowchart\nA -> B')).toEqual([]);
     expect(diagnoseSource('graph\nA -> B')).toEqual([]);
     expect(stamps('flowchart\nA -> B')).toBe(true);
+  });
+
+  it('still refuses the Mermaid headers the converter does not cover', () => {
+    const diagnostics = diagnoseSource('classDiagram\nclass Users');
+
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toBe(
+      "Mermaid classDiagram diagrams aren't supported yet"
+    );
+    expect(stamps('classDiagram\nclass Users')).toBe(false);
   });
 
   it('sorts diagnostics by span, parser and synthesized together', () => {

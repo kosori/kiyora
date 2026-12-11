@@ -107,6 +107,7 @@ export {
 } from './board/validate';
 export { diagnoseSource } from './bridge/diagnose';
 export { mapSource, SOURCE_INSET, type SourceMapping } from './bridge/mapping';
+export { convertMermaid, type MermaidConversion } from './bridge/mermaid';
 export { titleTextOf } from './bridge/vocabulary';
 export {
   type ChartSlice,

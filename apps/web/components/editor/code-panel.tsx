@@ -4,11 +4,13 @@ import type { Viewport } from '@kiyora/editor';
 import { sourceState } from '@kiyora/editor';
 import { useBoard, useEditor } from '@kiyora/editor/react';
 import type { Board, FrameShape } from '@kiyora/model';
-import { diagnoseSource, titleTextOf } from '@kiyora/model';
-import { IconX } from '@tabler/icons-react';
-import type { KeyboardEvent, MouseEvent } from 'react';
+import { convertMermaid, diagnoseSource, titleTextOf } from '@kiyora/model';
+import type { KeyboardEvent } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '~/components/ui/button';
+import { CodeDiagnosticList } from './code-diagnostic-list';
+import { CodeLinkChip } from './code-link-chip';
+import { CodeMermaidHint } from './code-mermaid-hint';
 import { SAMPLE_SOURCE } from './code-sample';
 import { CodeStaleDialog } from './code-stale-dialog';
 import {
@@ -82,6 +84,7 @@ export const CodePanel = ({
     message: string;
   } | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [convertedFrom, setConvertedFrom] = useState<string | null>(null);
   const foundFrame =
     linkedFrameId === null
       ? undefined
@@ -111,6 +114,7 @@ export const CodePanel = ({
   const armed = armedText === armedKey ? armedText : null;
   const status = statusText?.forValue === value ? statusText.message : null;
   const diagnostics = useMemo(() => diagnoseSource(value), [value]);
+  const converted = useMemo(() => convertMermaid(value), [value]);
   const diagnosticLines = new Map<number, 'error' | 'warning'>();
   for (const diagnostic of diagnostics) {
     const { line } = diagnostic.span.start;
@@ -162,14 +166,15 @@ export const CodePanel = ({
     setArmedText(null);
     setStatusText(null);
   };
-  const runApply = (force = false) => {
+  const runApply = (force = false, textOverride?: string) => {
+    const text = textOverride ?? value;
     const outcome =
       frame === null
         ? editor.generateSource(
-            value,
+            text,
             viewport === undefined ? {} : { viewport }
           )
-        : editor.applySource(frame.id, clearMode ? '' : value, { force });
+        : editor.applySource(frame.id, clearMode ? '' : text, { force });
 
     if (outcome.status === 'needs-confirm') {
       setConfirming(true);
@@ -177,7 +182,7 @@ export const CodePanel = ({
     }
     if (outcome.status === 'rejected' || outcome.status === 'missing') {
       setStatusText({
-        forValue: value,
+        forValue: text,
         message:
           outcome.status === 'rejected'
             ? 'Couldn’t draw this. Check the code and try again.'
@@ -197,7 +202,7 @@ export const CodePanel = ({
         onLinkedFrameChange(outcome.frameId);
       }
       setStatusText({
-        forValue: value,
+        forValue: text,
         message: force
           ? 'Rebuilt from the code. You can undo this.'
           : tally(outcome, 'Added'),
@@ -213,7 +218,7 @@ export const CodePanel = ({
       saveCodeDrafts(board.id, cleared);
     }
     setStatusText({
-      forValue: value,
+      forValue: text,
       message: clearMode
         ? 'Cleared diagram. Undo restores it.'
         : force
@@ -231,23 +236,45 @@ export const CodePanel = ({
     }
     runApply(false);
   };
+  /** Leaves the converted text in the editor and remembers it for the note. */
+  const convertNow = () => {
+    if (converted === null) {
+      return;
+    }
+    onChange(converted.text);
+    setConvertedFrom(converted.text);
+  };
+  /** Converts first, then applies the converted text in the same gesture. */
+  const convertAndApply = () => {
+    if (converted === null) {
+      tryApply();
+      return;
+    }
+    onChange(converted.text);
+    setConvertedFrom(converted.text);
+    const errors = diagnoseSource(converted.text).filter(
+      (diagnostic) => diagnostic.severity === 'error'
+    ).length;
+    if (errors > 0 && armed === null) {
+      setArmedText(`${linkedFrameId ?? ''}\u0000${converted.text}`);
+      return;
+    }
+    runApply(false, converted.text);
+  };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) {
       return;
     }
     event.preventDefault();
-    tryApply();
-  };
-  const onDiagnostic = (event: MouseEvent<HTMLButtonElement>) => {
-    const line = Number(event.currentTarget.dataset.line);
-    const column = Number(event.currentTarget.dataset.column);
-    if (Number.isInteger(line)) {
-      // biome-ignore lint/suspicious/noUnnecessaryConditions: the mounted editor sets its handle
-      editorRef.current?.revealLine(
-        line,
-        Number.isInteger(column) ? column : 1
-      );
+    if (converted === null) {
+      tryApply();
+    } else {
+      convertAndApply();
     }
+  };
+  const revealDiagnostic = (line: number, column: number) => {
+    // biome-ignore lint/suspicious/noUnnecessaryConditions: the mounted editor sets its handle
+    editorRef.current?.revealLine(line, column);
   };
 
   /** Cancels the stale confirmation, leaving board and text untouched. */
@@ -258,9 +285,13 @@ export const CodePanel = ({
   const buttonLabel = clearMode
     ? 'Clear diagram'
     : armed === null
-      ? frame === null
-        ? 'Generate diagram'
-        : 'Update diagram'
+      ? converted === null
+        ? frame === null
+          ? 'Generate diagram'
+          : 'Update diagram'
+        : frame === null
+          ? 'Convert Mermaid & generate'
+          : 'Convert Mermaid & update'
       : frame === null
         ? 'Generate anyway'
         : 'Apply anyway';
@@ -271,34 +302,12 @@ export const CodePanel = ({
       data-testid='code'
     >
       {frame === null ? null : (
-        <div
-          className={`flex items-start justify-between gap-2 rounded border px-2 py-1 text-xs ${
-            state.stale
-              ? 'border-amber-500/50 bg-amber-500/10'
-              : 'border-border bg-muted'
-          }`}
-          data-testid='code-link'
-        >
-          {state.stale ? (
-            <span>
-              {`“${label}” was edited on the canvas. Updating from this code replaces those edits.`}
-              <span className='block'>
-                {`${generatedPresent} shapes this code generated are still on the canvas.`}
-              </span>
-            </span>
-          ) : (
-            <span>{`Editing “${label}”. Updating replaces it and keeps shapes added by hand.`}</span>
-          )}
-          <Button
-            aria-label='Stop editing this diagram'
-            data-testid='code-unlink'
-            onClick={unlink}
-            size='icon-xs'
-            variant='ghost'
-          >
-            <IconX />
-          </Button>
-        </div>
+        <CodeLinkChip
+          generatedPresent={generatedPresent}
+          label={label}
+          onUnlink={unlink}
+          stale={state.stale}
+        />
       )}
       {frame !== null && state.pending ? (
         <p
@@ -308,6 +317,7 @@ export const CodePanel = ({
           Pending — not applied
         </p>
       ) : null}
+      <CodeMermaidHint onConvert={convertNow} value={value} />
       <SourceEditor
         diagnostics={diagnosticLines}
         onChange={onChange}
@@ -315,6 +325,14 @@ export const CodePanel = ({
         ref={editorRef}
         value={value}
       />
+      {convertedFrom !== null && convertedFrom === value ? (
+        <p
+          className='text-muted-foreground text-xs'
+          data-testid='code-mermaid-note'
+        >
+          Converted from Mermaid.
+        </p>
+      ) : null}
       {armed !== null && errorCount > 0 ? (
         <p
           className='rounded border border-border px-2 py-1 text-xs'
@@ -326,37 +344,10 @@ export const CodePanel = ({
             : `⚠ ${errorCount} errors — those lines will be skipped`}
         </p>
       ) : null}
-      {diagnostics.length > 0 ? (
-        <ul
-          aria-label='Diagnostics'
-          className='flex shrink-0 flex-col gap-1'
-          data-testid='code-diagnostics'
-        >
-          {diagnostics.map((diagnostic, index) => (
-            <li key={`${diagnostic.span.start.line}-${index}`}>
-              <button
-                className={`w-full rounded border border-border px-2 py-1 text-left text-xs hover:bg-muted ${
-                  diagnostic.severity === 'error'
-                    ? 'text-destructive'
-                    : 'text-muted-foreground'
-                }`}
-                data-column={diagnostic.span.start.column}
-                data-line={diagnostic.span.start.line}
-                data-severity={diagnostic.severity}
-                data-testid='code-diagnostic'
-                onClick={onDiagnostic}
-                type='button'
-              >
-                <span className='font-medium'>{diagnostic.severity}</span>
-                <span> · {diagnostic.message}</span>
-                <span className='ml-1 opacity-70'>
-                  Line {diagnostic.span.start.line}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <CodeDiagnosticList
+        diagnostics={diagnostics}
+        onSelect={revealDiagnostic}
+      />
       {status === null ? null : (
         <p className='text-xs' data-testid='code-status' role='status'>
           {status}
@@ -370,7 +361,7 @@ export const CodePanel = ({
       <Button
         data-testid='code-apply'
         disabled={value.trim() === '' && !clearMode}
-        onClick={tryApply}
+        onClick={converted === null ? tryApply : convertAndApply}
         size='sm'
         variant='outline'
       >

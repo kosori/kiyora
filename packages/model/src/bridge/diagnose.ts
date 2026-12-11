@@ -8,12 +8,15 @@ import {
   UNSUPPORTED_GRAPH_FAMILIES,
 } from '@kiyora/dsl';
 
+import { convertMermaid } from './mermaid';
+
 /**
- * Mermaid diagram headers, matched case-sensitively as whole lines. A later
- * converter slice imports this list instead of naming it a second time.
+ * Mermaid diagram headers the bridge still refuses, matched
+ * case-sensitively as whole lines. The headers the converter covers —
+ * `sequenceDiagram` and `graph`/`flowchart` with a direction — never
+ * reach this list; everything else Mermaid keeps its refusal.
  */
 export const MERMAID_HEADERS = [
-  'sequenceDiagram',
   'classDiagram',
   'erDiagram',
   'stateDiagram',
@@ -25,9 +28,6 @@ export const MERMAID_HEADERS = [
   'requirementDiagram',
   'xychart-beta',
 ] as const;
-
-/** Mermaid direction tokens that turn a bare `graph`/`flowchart` into a Mermaid header. */
-const MERMAID_DIRECTIONS = new Set(['bt', 'dt', 'lr', 'rl', 'tb', 'td']);
 
 /** A diagram kind the bridge does not draw yet, and the words that say so. */
 const NOT_DRAWN: Partial<Record<string, string>> = {
@@ -86,21 +86,6 @@ const refusalFor = (significant: SignificantLine): Diagnostic | null => {
     return {
       code: 'unsupported-family',
       message: `Mermaid ${text} diagrams aren't supported yet`,
-      severity: 'error',
-      span: lineSpan(significant.line, text.length),
-    };
-  }
-
-  const tokens = text.split(/\s+/);
-  const head = (tokens[0] ?? '').toLowerCase();
-  if (
-    (head === 'graph' || head === 'flowchart') &&
-    tokens[1] !== undefined &&
-    MERMAID_DIRECTIONS.has(tokens[1].toLowerCase())
-  ) {
-    return {
-      code: 'unsupported-family',
-      message: `Mermaid ${head} diagrams aren't supported yet`,
       severity: 'error',
       span: lineSpan(significant.line, text.length),
     };
@@ -331,7 +316,30 @@ const undrawnWarnings = (
  * diagnostic. The rest are sorted by span and deduped, so the panel and the
  * bridge never disagree about what a source says.
  */
+/** Diagnostics sorted by span and deduped, so the panel and the bridge never disagree. */
+const sortDiagnostics = (diagnostics: Diagnostic[]): Diagnostic[] => {
+  const sorted = diagnostics.sort(
+    (a, b) =>
+      a.span.start.line - b.span.start.line ||
+      a.span.start.column - b.span.start.column
+  );
+
+  return sorted.filter(
+    (diagnostic, index) =>
+      sorted.findIndex((other) => sameDiagnostic(other, diagnostic)) === index
+  );
+};
+
 export const diagnoseSource = (source: string): Diagnostic[] => {
+  const converted = convertMermaid(source);
+
+  if (converted !== null) {
+    return sortDiagnostics([
+      ...converted.diagnostics,
+      ...parse(converted.text).diagnostics,
+    ]);
+  }
+
   const significant = firstSignificantLine(source);
   const refusal = significant === null ? null : refusalFor(significant);
 
@@ -366,16 +374,7 @@ export const diagnoseSource = (source: string): Diagnostic[] => {
     merged.push(...sequenceUndrawnWarnings(source));
   }
 
-  merged.sort(
-    (a, b) =>
-      a.span.start.line - b.span.start.line ||
-      a.span.start.column - b.span.start.column
-  );
-
-  return merged.filter(
-    (diagnostic, index) =>
-      merged.findIndex((other) => sameDiagnostic(other, diagnostic)) === index
-  );
+  return sortDiagnostics(merged);
 };
 
 /** Whether any diagnostic refuses the source outright, so the bridge stamps nothing. */
