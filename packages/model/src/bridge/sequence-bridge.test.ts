@@ -1,0 +1,256 @@
+import {
+  type Board,
+  type ConnectorShape,
+  type FrameShape,
+  type Measurer,
+  mapSource,
+  type Paint,
+  paintBoard,
+  parseBoard,
+  resolveConnector,
+  SCHEMA_VERSION,
+  type Shape,
+} from '@kiyora/model';
+import { describe, expect, it } from 'vitest';
+
+/** A deterministic measurer: every character is half the run's size wide. */
+const fake: Measurer = (run) => run.text.length * run.size * 0.5;
+
+const style = {
+  corner: 'sharp',
+  dash: 'solid',
+  fill: 'blue',
+  fillStyle: 'pastel',
+  stroke: 'ink',
+  strokeWidth: 2,
+} as const;
+
+const frame = (): FrameShape => {
+  const [parsed] = parseBoard({
+    camera: { x: 0, y: 0, zoom: 1 },
+    createdAt: 1_700_000_000_000,
+    deck: [],
+    id: 'board-1',
+    schemaVersion: SCHEMA_VERSION,
+    settings: { theme: 'light' },
+    shapes: [
+      {
+        clip: true,
+        h: 600,
+        id: 'frame-1',
+        kind: 'frame',
+        locked: false,
+        opacity: 1,
+        parentId: null,
+        rotation: 0,
+        style,
+        variant: 'plain',
+        w: 800,
+        x: 100,
+        y: 100,
+      },
+    ],
+    title: 'Source',
+    updatedAt: 1_700_000_000_000,
+  }).shapes;
+
+  if (parsed?.kind !== 'frame') {
+    throw new Error('the fixture is not a frame');
+  }
+
+  return parsed;
+};
+
+const board = (shapes: readonly Shape[] = []): Board =>
+  parseBoard({
+    camera: { x: 0, y: 0, zoom: 1 },
+    createdAt: 1_700_000_000_000,
+    deck: [],
+    id: 'board-1',
+    schemaVersion: SCHEMA_VERSION,
+    settings: { theme: 'light' },
+    shapes: [frame(), ...shapes],
+    title: 'Source',
+    updatedAt: 1_700_000_000_000,
+  });
+
+/** The shapes a sequence source stamps inside the fixture frame. */
+const mapped = (source: string): readonly Shape[] =>
+  mapSource(source, frame(), style, board().shapes).shapes;
+
+/** The connector a sequence source stamps at `index` among its connectors. */
+const connectorAt = (
+  shapes: readonly Shape[],
+  index: number
+): ConnectorShape => {
+  const connectors = shapes.filter(
+    (shape): shape is ConnectorShape => shape.kind === 'connector'
+  );
+  const connector = connectors[index];
+  if (connector === undefined) {
+    throw new Error(`the source produced no connector ${index}`);
+  }
+
+  return connector;
+};
+
+/** Every run of text a paint tree draws, in paint order. */
+const paintedWords = (paint: Paint): string[] => [
+  ...(paint.text ?? []).flatMap((line) => line.runs.map((run) => run.text)),
+  ...paint.children.flatMap(paintedWords),
+];
+
+describe('mapping a sequence source onto a frame', () => {
+  it('stamps participants in actor order, in palette order, wearing rounded pastel rectangles', () => {
+    const shapes = mapped('sequence\nactor Alice\nactor Bob\nactor Carol');
+
+    expect(shapes.slice(0, 3).map((shape) => shape.text)).toEqual([
+      'Alice',
+      'Bob',
+      'Carol',
+    ]);
+    expect(shapes.slice(0, 3).map((shape) => shape.style.fill)).toEqual([
+      'blue',
+      'green',
+      'red',
+    ]);
+    for (const shape of shapes.slice(0, 3)) {
+      expect(shape).toMatchObject({
+        kind: 'rectangle',
+        parentId: 'frame-1',
+        style: { corner: 'rounded', fillStyle: 'pastel' },
+      });
+    }
+    // The title strip pushes the participant row down to clear it.
+    expect(shapes[0]?.y).toBe(164);
+  });
+
+  it('gives Alice and Bob the first two palette colours and carries both message labels', () => {
+    const shapes = mapped(
+      'sequence\nAlice -> Bob: Hello Bob\nBob -> Alice: Hi Alice'
+    );
+    const participants = shapes.filter((shape) => shape.kind === 'rectangle');
+    const messages = shapes.filter(
+      (shape) => shape.kind === 'connector' && shape.text !== undefined
+    );
+
+    expect(participants.map((shape) => shape.text)).toEqual(['Alice', 'Bob']);
+    expect(participants.map((shape) => shape.style.fill)).toEqual([
+      'blue',
+      'green',
+    ]);
+    expect(messages.map((shape) => shape.text)).toEqual([
+      'Hello Bob',
+      'Hi Alice',
+    ]);
+  });
+
+  it('hangs a dashed straight lifeline from each participant bottom centre to a free tail', () => {
+    const shapes = mapped('sequence\nAlice -> Bob: hello');
+    const alice = shapes.find((shape) => shape.text === 'Alice');
+    if (alice === undefined) {
+      throw new Error('the source produced no participant Alice');
+    }
+    const lifeline = connectorAt(shapes, 0);
+    const resolved = resolveConnector(lifeline, [frame(), ...shapes]);
+
+    expect(lifeline.from).toEqual({
+      anchor: { edge: 'bottom', fraction: 0.5 },
+      kind: 'bound',
+      shapeId: alice.id,
+    });
+    expect(lifeline.to).toEqual({ kind: 'free', x: 204, y: 292 });
+    expect(lifeline).toMatchObject({
+      end: 'none',
+      route: 'straight',
+      start: 'none',
+      style: { dash: 'dashed' },
+    });
+    expect(resolved.from.point).toEqual({ x: 204, y: 212 });
+    expect(resolved.from.shape?.id).toBe(alice.id);
+  });
+
+  it('draws each message as a free-to-free connector on its own row', () => {
+    const shapes = mapped('sequence\nAlice -> Bob: one\nBob -> Alice: two');
+    const first = connectorAt(shapes, 2);
+    const second = connectorAt(shapes, 3);
+
+    expect(first.from).toEqual({ kind: 'free', x: 204, y: 244 });
+    expect(first.to).toEqual({ kind: 'free', x: 404, y: 244 });
+    expect(first).toMatchObject({
+      end: 'arrow',
+      route: 'straight',
+      start: 'none',
+      style: { dash: 'solid' },
+      text: 'one',
+    });
+    expect(second.from).toEqual({ kind: 'free', x: 404, y: 308 });
+    expect(second.to).toEqual({ kind: 'free', x: 204, y: 308 });
+    expect(second.text).toBe('two');
+  });
+
+  it('dashes a dashed message and arrows both ends of a bidirectional one', () => {
+    const shapes = mapped(
+      'sequence\nAlice --> Bob: later\nAlice <-> Bob: both'
+    );
+
+    expect(connectorAt(shapes, 2)).toMatchObject({
+      end: 'arrow',
+      start: 'none',
+      style: { dash: 'dashed' },
+      text: 'later',
+    });
+    expect(connectorAt(shapes, 3)).toMatchObject({
+      end: 'arrow',
+      start: 'arrow',
+      style: { dash: 'solid' },
+      text: 'both',
+    });
+  });
+
+  it('draws a reverse message from the lifeline it actually leaves', () => {
+    const shapes = mapped('sequence\nAlice <- Bob: ping');
+
+    expect(connectorAt(shapes, 2)).toMatchObject({
+      end: 'arrow',
+      start: 'none',
+      text: 'ping',
+    });
+    expect(connectorAt(shapes, 2).from).toEqual({
+      kind: 'free',
+      x: 404,
+      y: 244,
+    });
+    expect(connectorAt(shapes, 2).to).toEqual({ kind: 'free', x: 204, y: 244 });
+  });
+
+  it('paints the default sequence title, and an authored one in its place', () => {
+    const authored = mapped('sequence\ntitle Checkout\nAlice -> Bob: pay');
+    const plain = mapped('sequence\nAlice -> Bob: pay');
+    const paintedAuthored = paintBoard(board(authored), {
+      measure: fake,
+      theme: 'light',
+    });
+    const paintedPlain = paintBoard(board(plain), {
+      measure: fake,
+      theme: 'light',
+    });
+
+    expect(authored.at(-1)).toMatchObject({
+      kind: 'text',
+      parentId: 'frame-1',
+      text: 'Checkout',
+    });
+    expect(paintedWords(paintedAuthored)).toEqual(
+      expect.arrayContaining(['Alice', 'Bob', 'pay', 'Checkout'])
+    );
+    expect(paintedWords(paintedPlain)).toEqual(
+      expect.arrayContaining(['Alice', 'Bob', 'pay', 'Sequence diagram'])
+    );
+  });
+
+  it('stamps nothing for a sequence header with no participants', () => {
+    expect(mapped('sequence')).toEqual([]);
+    expect(mapped('sequence\ntitle Solo')).toEqual([]);
+  });
+});

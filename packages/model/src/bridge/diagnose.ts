@@ -33,7 +33,6 @@ const MERMAID_DIRECTIONS = new Set(['bt', 'dt', 'lr', 'rl', 'tb', 'td']);
 const NOT_DRAWN: Partial<Record<string, string>> = {
   class: "Class diagrams aren't drawn yet",
   mindmap: "Mindmap diagrams aren't drawn yet",
-  sequence: "Sequence diagrams aren't drawn yet",
 };
 
 /** The first line the parser's preamble would act on: blank, comment, title and colormode lines skipped. */
@@ -230,6 +229,47 @@ const EDGE_UNDRAWN = [
   'width',
 ] as const;
 
+/** The sequence lines the parser passes over and the bridge does not draw yet. */
+const SEQUENCE_UNDRAWN = [
+  'activate',
+  'deactivate',
+  'note',
+  'loop',
+  'alt',
+  'opt',
+  'par',
+  'break',
+  'end',
+  'else',
+  'and',
+  'create',
+  'destroy',
+] as const;
+
+/**
+ * A warning for every sequence line the bridge does not draw yet, one per
+ * line at the span of the whole line: an activation, a note, a fragment
+ * bracket or a lifecycle verb the parser reads past. Everything else on the
+ * line — the core participants and messages — still stamps.
+ */
+const sequenceUndrawnWarnings = (source: string): Diagnostic[] => {
+  const warnings: Diagnostic[] = [];
+  const lines = source.split('\n');
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const text = stripNaiveComment(lines[index] ?? '').trim();
+    const word = /^([A-Za-z]+)\b/.exec(text)?.[1]?.toLowerCase();
+    if (
+      word !== undefined &&
+      (SEQUENCE_UNDRAWN as readonly string[]).includes(word)
+    ) {
+      warnings.push(undrawnWarning(word, lineSpan(index + 1, text.length)));
+    }
+  }
+
+  return warnings;
+};
+
 /**
  * A warning for every field of a graph the parser carried and the bridge does
  * not draw, one per field at the span of the element that bears it — the
@@ -320,6 +360,10 @@ export const diagnoseSource = (source: string): Diagnostic[] => {
 
   if (result.diagram.kind === 'graph') {
     merged.push(...undrawnWarnings(source, result.diagram));
+  }
+
+  if (result.diagram.kind === 'sequence') {
+    merged.push(...sequenceUndrawnWarnings(source));
   }
 
   merged.sort(

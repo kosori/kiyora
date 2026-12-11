@@ -13,6 +13,7 @@ import { LAYOUT_INSET, layoutGraph } from '../layout/layered';
 import type { Bounds } from '../paint/figures';
 import { NOTE_STYLE } from '../paint/sticky';
 import { diagnoseSource, hasRefusal } from './diagnose';
+import { mapSequence } from './sequence';
 import {
   edgeHeads,
   edgeStyle,
@@ -117,6 +118,30 @@ export const mapSource = (
 
   if (hasRefusal(diagnostics)) {
     return { diagnostics, shapes: [] };
+  }
+
+  if (diagram.kind === 'sequence') {
+    const title = titleTextOf(source, diagram);
+    const insetTop = LAYOUT_INSET + (title === '' ? 0 : TITLE_SHIFT);
+    const shapes = mapSequence(diagram, frame, style, existing, insetTop);
+
+    if (shapes.length === 0) {
+      return { diagnostics, shapes: [] };
+    }
+
+    if (title === '') {
+      return { diagnostics, shapes };
+    }
+
+    const used = new Set([
+      ...existing.map((shape) => shape.id),
+      ...shapes.map((shape) => shape.id),
+    ]);
+
+    return {
+      diagnostics,
+      shapes: [...shapes, titleShapeOf(title, frame, style, used)],
+    };
   }
 
   if (diagram.kind !== 'graph') {

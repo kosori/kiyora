@@ -429,3 +429,42 @@ test('the frame grows to hold the diagram and never shrinks', async ({
     'M 100 100 L 308 100 L 308 288 L 100 288 Z'
   );
 });
+
+test('a sequence source paints participants lifelines and messages', async ({
+  page,
+}) => {
+  await open(page);
+  await drawFrame(page);
+  await selectFrame(page);
+  await openCode(page);
+  await source(page).fill('sequence\nAlice -> Bob: hello\nBob -> Alice: reply');
+  await source(page).press('Control+Enter');
+
+  await expect(clean(page, 'rectangle-1')).toHaveAttribute(
+    'd',
+    'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 200 C 284 206.627 278.627 212 272 212 L 136 212 C 129.373 212 124 206.627 124 200 L 124 176 C 124 169.373 129.373 164 136 164'
+  );
+  await expect(clean(page, 'rectangle-2')).toHaveAttribute(
+    'd',
+    'M 336 164 L 472 164 C 478.627 164 484 169.373 484 176 L 484 200 C 484 206.627 478.627 212 472 212 L 336 212 C 329.373 212 324 206.627 324 200 L 324 176 C 324 169.373 329.373 164 336 164'
+  );
+  // Alice's lifeline hangs from her bottom centre to below the last message.
+  await expect(clean(page, 'connector-1')).toHaveAttribute(
+    'd',
+    'M 204 212 L 204 356'
+  );
+  await expect(clean(page, 'connector-2')).toHaveAttribute(
+    'd',
+    'M 404 212 L 404 356'
+  );
+  // The first message run crosses from Alice's lifeline to Bob's on its row.
+  await expect(clean(page, 'connector-3').first()).toHaveAttribute(
+    'd',
+    'M 204 244 L 404 244'
+  );
+  await expect
+    .poll(() => board(page).textContent())
+    .toContain('Sequence diagram');
+  await expect.poll(() => board(page).textContent()).toContain('Alice');
+  await expect.poll(() => board(page).textContent()).toContain('hello');
+});

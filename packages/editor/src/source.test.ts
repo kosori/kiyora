@@ -238,6 +238,31 @@ describe('applying a source to a frame', () => {
     });
   });
 
+  it('stamps a sequence source with its participants, lifelines and messages', () => {
+    const editor = createEditor(board([frame]));
+
+    expect(
+      editor.applySource(
+        'frame-1',
+        'sequence\nAlice -> Bob: hello\nBob -> Alice: reply'
+      )
+    ).toBe('applied');
+
+    const next = editor.getBoard();
+    const members = next.shapes.filter((shape) => shape.parentId === 'frame-1');
+    const participants = members.filter((shape) => shape.kind === 'rectangle');
+    const stored = next.shapes.find((shape) => shape.id === 'frame-1');
+
+    expect(participants.map((shape) => shape.text)).toEqual(['Alice', 'Bob']);
+    expect(members.map((shape) => shape.text)).toEqual(
+      expect.arrayContaining(['hello', 'reply', 'Sequence diagram'])
+    );
+    expect(
+      stored?.kind === 'frame' ? stored.source?.generatedIds : null
+    ).toEqual(members.map((shape) => shape.id));
+    expect(members).toHaveLength(7);
+  });
+
   it('takes the whole apply back with one undo, and redo puts it back', () => {
     const editor = createEditor(board([frame]));
 

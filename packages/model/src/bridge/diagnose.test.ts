@@ -83,25 +83,53 @@ describe('diagnosing a source', () => {
     expect(stamps('sequenc\nA -> B')).toBe(true);
   });
 
-  it('refuses sequence, class and mindmap sources as not drawn yet, and stamps nothing', () => {
-    expect(messagesOf('sequence\nA -> B')).toContain(
-      "Sequence diagrams aren't drawn yet"
-    );
+  it('refuses class and mindmap sources as not drawn yet, and stamps nothing', () => {
     expect(messagesOf('class\nUsers')).toContain(
       "Class diagrams aren't drawn yet"
     );
     expect(messagesOf('mindmap\n- Root')).toContain(
       "Mindmap diagrams aren't drawn yet"
     );
-    expect(stamps('sequence\nA -> B')).toBe(false);
     expect(stamps('class\nUsers')).toBe(false);
     expect(stamps('mindmap\n- Root')).toBe(false);
   });
 
-  it('spans the not-drawn error at the header line, titles above it skipped', () => {
-    const [diagnostic] = diagnoseSource('title Flow\nsequence\nA -> B');
+  it('draws a sequence source instead of refusing it', () => {
+    expect(messagesOf('sequence\nA -> B')).not.toContain(
+      "Sequence diagrams aren't drawn yet"
+    );
+    expect(diagnoseSource('sequence\nA -> B')).toEqual([]);
+    expect(stamps('sequence\nA -> B')).toBe(true);
+  });
 
-    expect(diagnostic?.message).toBe("Sequence diagrams aren't drawn yet");
+  it('warns on sequence lines it does not draw yet, and the rest still stamps', () => {
+    const source =
+      'sequence\nactivate Alice\nnote over Alice: hi\nloop Daily\nAlice -> Bob: hello\nend';
+    const diagnostics = diagnoseSource(source);
+
+    expect(diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
+      "activate isn't drawn yet",
+      "note isn't drawn yet",
+      "loop isn't drawn yet",
+      "end isn't drawn yet",
+    ]);
+    expect(
+      diagnostics.every(
+        (diagnostic) =>
+          diagnostic.code === 'attribute-ignored' &&
+          diagnostic.severity === 'warning'
+      )
+    ).toBe(true);
+    expect(diagnostics.map((diagnostic) => diagnostic.span.start.line)).toEqual(
+      [2, 3, 4, 6]
+    );
+    expect(stamps(source)).toBe(true);
+  });
+
+  it('spans the not-drawn error at the header line, titles above it skipped', () => {
+    const [diagnostic] = diagnoseSource('title Flow\nclass\nUsers');
+
+    expect(diagnostic?.message).toBe("Class diagrams aren't drawn yet");
     expect(diagnostic?.span.start.line).toBe(2);
   });
 
