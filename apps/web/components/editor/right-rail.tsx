@@ -1,5 +1,6 @@
 'use client';
 
+import type { Viewport } from '@kiyora/editor';
 import { IconCode, IconPresentation, IconX } from '@tabler/icons-react';
 import type { MouseEvent } from 'react';
 import { Button } from '~/components/ui/button';
@@ -18,8 +19,11 @@ const PANELS = [
 export type RailPanel = (typeof PANELS)[number]['id'] | null;
 
 type Props = {
+  linkedFrameId: string | null;
+  onLinkedFrameChange: (frameId: string | null) => void;
   panel: RailPanel;
   onPanelChange: (panel: RailPanel) => void;
+  viewport?: Viewport;
 };
 
 /**
@@ -27,7 +31,13 @@ type Props = {
  * the board. The canvas keeps its full width whatever is open, and the panel
  * closes back to the buttons so the rail never becomes a column.
  */
-export const RightRail = ({ panel, onPanelChange }: Props) => {
+export const RightRail = ({
+  linkedFrameId,
+  onLinkedFrameChange,
+  panel,
+  onPanelChange,
+  viewport,
+}: Props) => {
   const choose = (event: MouseEvent<HTMLButtonElement>) => {
     const next = event.currentTarget.dataset.panel;
     if (next === 'deck' || next === 'code') {
@@ -87,7 +97,15 @@ export const RightRail = ({ panel, onPanelChange }: Props) => {
           <div className='min-h-0 flex-1 overflow-hidden'>
             <PanelBoundary label={panel === 'deck' ? 'Deck' : 'Code'}>
               <CrashProbe name={panel}>
-                {panel === 'deck' ? <DeckPanel /> : <CodePanel />}
+                {panel === 'deck' ? (
+                  <DeckPanel />
+                ) : (
+                  <CodePanel
+                    linkedFrameId={linkedFrameId}
+                    onLinkedFrameChange={onLinkedFrameChange}
+                    viewport={viewport}
+                  />
+                )}
               </CrashProbe>
             </PanelBoundary>
           </div>

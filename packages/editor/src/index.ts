@@ -242,7 +242,12 @@ export {
   type ReferenceRow,
   shortcutReference,
 } from './shortcut-reference';
-export type { SourceApply, SourceApplyOptions } from './source-commands';
+export {
+  GENERATED_GAP,
+  type SourceApplyOptions,
+  type SourceGenerateOptions,
+  type SourceOutcome,
+} from './source-commands';
 export {
   markSourceStale,
   type SourceState,

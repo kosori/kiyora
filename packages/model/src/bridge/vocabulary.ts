@@ -6,6 +6,7 @@ import {
   type GraphDiagram,
   type Group,
   type Node,
+  parse,
   resolveColor,
   resolveCorner,
   resolveFill,
@@ -165,11 +166,12 @@ const firstHeaderLine = (source: string): string | null => {
  * frame stays clearing it, and a mindmap whose title merely repeats its root
  * stamps nothing it would only say twice.
  */
-export const titleTextOf = (source: string, diagram: Diagram): string => {
-  if (diagram.kind === 'mindmap' && diagram.title === diagram.root.label) {
+export const titleTextOf = (source: string, diagram?: Diagram): string => {
+  const parsed = diagram ?? parse(source).diagram;
+  if (parsed.kind === 'mindmap' && parsed.title === parsed.root.label) {
     return '';
   }
-  const authored = diagram.title.trim();
+  const authored = parsed.title.trim();
   if (authored) {
     return authored;
   }

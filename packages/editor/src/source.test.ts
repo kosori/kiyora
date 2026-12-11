@@ -1,6 +1,7 @@
-import { createEditor, sourceState } from '@kiyora/editor';
+import { createEditor, GENERATED_GAP, sourceState } from '@kiyora/editor';
 import {
   type Board,
+  boundsOfShapes,
   type FigureShape,
   parseBoard,
   SCHEMA_VERSION,
@@ -246,7 +247,13 @@ describe('applying a source to a frame', () => {
         'frame-1',
         'sequence\nAlice -> Bob: hello\nBob -> Alice: reply'
       )
-    ).toBe('applied');
+    ).toEqual({
+      connectors: 4,
+      figures: 3,
+      frameId: 'frame-1',
+      groups: 0,
+      status: 'applied',
+    });
 
     const next = editor.getBoard();
     const members = next.shapes.filter((shape) => shape.parentId === 'frame-1');
@@ -320,11 +327,18 @@ describe('applying a source to a frame', () => {
   it('rejects an unreadable source, leaving the last good shapes and text intact', () => {
     const editor = createEditor(board([frame]));
 
-    expect(editor.applySource('frame-1', 'Box')).toBe('applied');
+    expect(editor.applySource('frame-1', 'Box')).toMatchObject({
+      status: 'applied',
+    });
     const before = editor.getBoard().shapes;
     const { canUndo } = editor.getHistory();
 
-    expect(editor.applySource('frame-1', '->')).toBe('rejected');
+    expect(editor.applySource('frame-1', '->')).toEqual({
+      connectors: 0,
+      figures: 0,
+      groups: 0,
+      status: 'rejected',
+    });
 
     const next = editor.getBoard();
     expect(next.shapes).toBe(before);
@@ -340,12 +354,20 @@ describe('applying a source to a frame', () => {
     const editor = createEditor(board([sourcedFrame(true), generated()]));
     const before = editor.getBoard();
 
-    expect(editor.applySource('frame-1', '->')).toBe('needs-confirm');
+    expect(editor.applySource('frame-1', '->')).toEqual({
+      connectors: 0,
+      figures: 0,
+      groups: 0,
+      status: 'needs-confirm',
+    });
     expect(editor.getBoard()).toBe(before);
 
-    expect(editor.applySource('frame-1', '->', { force: true })).toBe(
-      'rejected'
-    );
+    expect(editor.applySource('frame-1', '->', { force: true })).toEqual({
+      connectors: 0,
+      figures: 0,
+      groups: 0,
+      status: 'rejected',
+    });
     expect(editor.getBoard()).toBe(before);
     expect(frameOf(editor, 'frame-1')?.source).toMatchObject({
       stale: true,
@@ -357,7 +379,12 @@ describe('applying a source to a frame', () => {
   it('does nothing when the id names no frame', () => {
     const editor = createEditor(board([frame]));
 
-    expect(editor.applySource('missing', 'Box')).toBe('missing');
+    expect(editor.applySource('missing', 'Box')).toEqual({
+      connectors: 0,
+      figures: 0,
+      groups: 0,
+      status: 'missing',
+    });
 
     expect(editor.getBoard().shapes).toHaveLength(1);
     expect(editor.getHistory().canUndo).toBe(false);
@@ -368,7 +395,10 @@ describe('the apply contract', () => {
   it('applies a fresh frame silently', () => {
     const editor = createEditor(board([sourcedFrame()]));
 
-    expect(editor.applySource('frame-1', 'Next')).toBe('applied');
+    expect(editor.applySource('frame-1', 'Next')).toMatchObject({
+      frameId: 'frame-1',
+      status: 'applied',
+    });
     expect(frameOf(editor, 'frame-1')?.source).toMatchObject({
       stale: false,
       text: 'Next',
@@ -379,7 +409,12 @@ describe('the apply contract', () => {
     const editor = createEditor(board([sourcedFrame(true), generated()]));
     const before = editor.getBoard();
 
-    expect(editor.applySource('frame-1', 'Next')).toBe('needs-confirm');
+    expect(editor.applySource('frame-1', 'Next')).toEqual({
+      connectors: 0,
+      figures: 0,
+      groups: 0,
+      status: 'needs-confirm',
+    });
 
     expect(editor.getBoard()).toBe(before);
     expect(editor.getHistory().canUndo).toBe(false);
@@ -389,9 +424,13 @@ describe('the apply contract', () => {
   it('applies a stale frame once the caller confirms', () => {
     const editor = createEditor(board([sourcedFrame(true), generated()]));
 
-    expect(editor.applySource('frame-1', 'Next', { force: true })).toBe(
-      'applied'
-    );
+    expect(editor.applySource('frame-1', 'Next', { force: true })).toEqual({
+      connectors: 0,
+      figures: 2,
+      frameId: 'frame-1',
+      groups: 0,
+      status: 'applied',
+    });
 
     const stored = frameOf(editor, 'frame-1');
     expect(stored?.source).toMatchObject({ stale: false, text: 'Next' });
@@ -411,6 +450,117 @@ describe('the apply contract', () => {
     expect(shapes.find((shape) => shape.id === 'old-1')).toBeUndefined();
     expect(shapes.find((shape) => shape.id === 'rectangle-1')).toMatchObject({
       text: 'Next',
+    });
+  });
+});
+
+describe('generating a source into a new frame', () => {
+  it('stamps the frame and its shapes as one history entry', () => {
+    const editor = createEditor(board([frame]));
+
+    const outcome = editor.generateSource('Box');
+
+    expect(outcome).toEqual({
+      connectors: 0,
+      figures: 2,
+      frameId: 'frame-2',
+      groups: 0,
+      status: 'generated',
+    });
+    const next = editor.getBoard();
+    const born = frameOf(editor, 'frame-2');
+    const members = next.shapes.filter((shape) => shape.parentId === 'frame-2');
+    expect(born?.source).toEqual({
+      generatedIds: members.map((shape) => shape.id),
+      stale: false,
+      text: 'Box',
+    });
+    expect(members.map((shape) => shape.text)).toEqual(['Box', 'Architecture']);
+    expect(editor.getHistory().canUndo).toBe(true);
+    expect(editor.getSelection()).toEqual(['frame-2']);
+
+    editor.undo();
+
+    expect(editor.getBoard().shapes).toEqual([frame]);
+  });
+
+  it('lands clear to the right of everything the board holds', () => {
+    const editor = createEditor(board([frame]));
+
+    const outcome = editor.generateSource('Box');
+
+    const born = outcome.frameId ? frameOf(editor, outcome.frameId) : undefined;
+    // The title stamp sits 12 units under the provisional head, so growing
+    // its extent by the source inset lifts the born frame 12 above the
+    // provisional top; the right edge keeps the exact generated gap.
+    expect(born).toMatchObject({
+      x: 100 + 400 + GENERATED_GAP,
+      y: 88,
+    });
+  });
+
+  it('lands at the viewport centre on an empty board', () => {
+    const editor = createEditor(board([]));
+
+    const outcome = editor.generateSource('Box', {
+      viewport: { h: 600, w: 1000 },
+    });
+
+    const born = outcome.frameId ? frameOf(editor, outcome.frameId) : undefined;
+    expect(born).toMatchObject({ h: 372, w: 480, x: 500, y: 288 });
+  });
+
+  it('rejects a text that stamps nothing, leaving the board alone', () => {
+    const editor = createEditor(board([frame]));
+    const before = editor.getBoard();
+
+    expect(editor.generateSource('')).toEqual({
+      connectors: 0,
+      figures: 0,
+      groups: 0,
+      status: 'rejected',
+    });
+    expect(editor.getBoard()).toBe(before);
+    expect(editor.getHistory().canUndo).toBe(false);
+  });
+
+  it('is born holding everything it stamps', () => {
+    const editor = createEditor(board([]));
+    const outcome = editor.generateSource('A -> B', {
+      viewport: { h: 600, w: 1000 },
+    });
+    const born = outcome.frameId ? frameOf(editor, outcome.frameId) : undefined;
+    const members = editor
+      .getBoard()
+      .shapes.filter((shape) => shape.parentId === outcome.frameId);
+    const extent = boundsOfShapes(members, editor.getBoard().shapes);
+
+    expect(born).toBeDefined();
+    expect(extent).not.toBeNull();
+    if (born !== undefined && extent !== null) {
+      expect(born.x).toBeLessThanOrEqual(extent.x + 0.001);
+      expect(born.y).toBeLessThanOrEqual(extent.y + 0.001);
+      expect(born.x + born.w).toBeGreaterThanOrEqual(
+        extent.x + extent.w - 0.001
+      );
+      expect(born.y + born.h).toBeGreaterThanOrEqual(
+        extent.y + extent.h - 0.001
+      );
+    }
+  });
+
+  it('counts figures, connectors and groups it stamps', () => {
+    const editor = createEditor(board([]));
+
+    const outcome = editor.generateSource(
+      'title Pipeline\ndirection right\n\ngroup Staging {\n  Upload [ellipse, blue]\n  Validate [rectangle, green]\n}\nPublish [diamond, orange]\n\nUpload -> Validate: checks\nValidate -> Publish: ready'
+    );
+
+    expect(outcome).toMatchObject({
+      connectors: 2,
+      figures: 4,
+      groups: 1,
+      status: 'generated',
     });
   });
 });

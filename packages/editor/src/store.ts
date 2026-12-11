@@ -78,6 +78,7 @@ export const createEditor = (board: Board): Editor => {
     duplicateSlide: deck.duplicateSlide,
     endNudgeRun: core.transactions.endNudgeRun,
     endTextEdit: label.end,
+    generateSource: source.generateSource,
     getBoard: core.board,
     getGesture: gestures.getGesture,
     getHistory: core.getHistory,

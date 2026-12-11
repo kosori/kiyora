@@ -166,6 +166,17 @@ test('an unreadable source leaves the board intact and keeps its text', async ({
   await source(page).fill('->');
   await source(page).press('Control+Enter');
 
+  // The first press only arms: the error line would be skipped.
+  await expect(page.getByTestId('code-armed')).toContainText(
+    '1 error — that line will be skipped'
+  );
+  await expect(clean(page, 'rectangle-1')).toBeHidden();
+
+  await page.getByTestId('code-apply').click();
+
+  await expect(page.getByTestId('code-status')).toContainText(
+    'Couldn’t draw this. Check the code and try again.'
+  );
   await expect(clean(page, 'rectangle-1')).toBeHidden();
   await expect(clean(page, 'frame-1')).toHaveAttribute(
     'd',
@@ -207,7 +218,7 @@ test('diagnostics list in source order and clicking one moves the caret to its l
         element instanceof HTMLTextAreaElement ? element.selectionStart : -1
       )
     )
-    .toBe(text.indexOf('Nope'));
+    .toBe(text.indexOf('not-a-shape'));
 
   // Inserting a line above shifts both diagnostics, because the list derives
   // from the text on screen rather than from the last apply.
@@ -226,6 +237,14 @@ test('an error leaves the lines after it parsed and painted', async ({
   await openCode(page);
 
   await source(page).fill('->\nBox');
+  await source(page).press('Control+Enter');
+
+  // Arming first: nothing paints until the same text is applied again.
+  await expect(page.getByTestId('code-armed')).toContainText(
+    '1 error — that line will be skipped'
+  );
+  await expect(clean(page, 'rectangle-1')).toBeHidden();
+
   await source(page).press('Control+Enter');
 
   await expect(page.getByTestId('code-diagnostic')).toContainText(
@@ -253,6 +272,11 @@ test('an unsupported family stamps nothing, leaves the frame paint, and is one d
 
   await source(page).fill('wireframe\nOther [rectangle]');
   await source(page).press('Control+Enter');
+  await expect(page.getByTestId('code-armed')).toBeVisible();
+  await page.getByTestId('code-apply').click();
+  await expect(page.getByTestId('code-status')).toContainText(
+    'Couldn’t draw this. Check the code and try again.'
+  );
 
   const diagnostics = page.getByTestId('code-diagnostic');
   await expect(diagnostics.nth(0)).toHaveAttribute('data-severity', 'error');
@@ -320,7 +344,9 @@ test('moving a generated shape makes the frame stale, and applying asks', async 
 
   // A fresh frame applies silently.
   await expect(page.getByTestId('code-confirm')).toBeHidden();
-  await expect(page.getByTestId('code-stale')).toBeHidden();
+  await expect(page.getByTestId('code-link')).toContainText(
+    'Editing “Architecture”. Updating replaces it and keeps shapes added by hand.'
+  );
 
   // Drag the generated figure 20 units to the right. It lands on the starter
   // rectangle's edges, which the guides hold instead of the grid.
@@ -332,15 +358,24 @@ test('moving a generated shape makes the frame stale, and applying asks', async 
   );
 
   // The panel follows the generated shape back to its frame.
-  await expect(page.getByTestId('code-stale')).toContainText('Stale');
+  await expect(page.getByTestId('code-link')).toContainText(
+    'was edited on the canvas. Updating from this code replaces those edits.'
+  );
+  await expect(page.getByTestId('code-link')).toContainText(
+    '2 shapes this code generated are still on the canvas.'
+  );
 
   // Selecting the frame and panning leave it where the hand edit put it.
   await selectFrame(page);
-  await expect(page.getByTestId('code-stale')).toContainText('Stale');
+  await expect(page.getByTestId('code-link')).toContainText(
+    'was edited on the canvas'
+  );
   await page.keyboard.down('Space');
   await drag(page, { x: 40, y: 40 }, { x: 70, y: 60 });
   await page.keyboard.up('Space');
-  await expect(page.getByTestId('code-stale')).toContainText('Stale');
+  await expect(page.getByTestId('code-link')).toContainText(
+    'was edited on the canvas'
+  );
 
   await source(page).fill('Next');
   await page.getByTestId('code-apply').click();
@@ -363,7 +398,10 @@ test('moving a generated shape makes the frame stale, and applying asks', async 
     'd',
     'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 252 C 284 258.627 278.627 264 272 264 L 136 264 C 129.373 264 124 258.627 124 252 L 124 176 C 124 169.373 129.373 164 136 164'
   );
-  await expect(page.getByTestId('code-stale')).toBeHidden();
+  await expect(page.getByTestId('code-link')).toContainText(
+    'Editing “Architecture”'
+  );
+  await expect(page.getByTestId('code-link')).not.toContainText('was edited');
   await expect(page.getByTestId('code-pending')).toBeHidden();
   await expect(source(page)).toHaveValue('Next');
 });
@@ -422,11 +460,23 @@ test('the frame grows to hold the diagram and never shrinks', async ({
   );
 
   await source(page).fill('');
-  await source(page).press('Control+Enter');
 
+  // An emptied panel over a generated diagram offers to clear it.
+  await expect(page.getByTestId('code-apply')).toContainText('Clear diagram');
+  await page.getByTestId('code-apply').click();
+
+  await expect(page.getByTestId('code-status')).toContainText(
+    'Cleared diagram. Undo restores it.'
+  );
+  await expect(clean(page, 'rectangle-1')).toBeHidden();
   await expect(clean(page, 'frame-1')).toHaveAttribute(
     'd',
     'M 100 100 L 308 100 L 308 288 L 100 288 Z'
+  );
+  await expect(source(page)).toHaveValue('');
+  await expect(page.getByTestId('code-apply')).toBeDisabled();
+  await expect(page.getByTestId('code-empty-hint')).toContainText(
+    'Nothing to draw yet. Add a node or an edge.'
   );
 });
 

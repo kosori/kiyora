@@ -1,24 +1,46 @@
 import {
+  type Bounds,
+  boardBounds,
   boundsOfShapes,
   type FrameShape,
   mapSource,
+  nextId,
   type Shape,
   SOURCE_INSET,
   subtreeIds,
 } from '@kiyora/model';
+import { revealCamera, toWorld, type Viewport, viewCentre } from './camera';
+import { DEFAULT_FRAME_SIZE } from './placement';
 import type { StoreCore } from './store-core';
 
 /**
- * What an apply did: it stamped the frame, it left the board alone because the
- * frame is stale and the caller must ask first, it refused the text because the
- * source earns an error and stamps nothing, or it named no frame at all.
+ * What a Source command did, in numbers a panel can read aloud: how many
+ * figures, connectors and groups it stamped. `applied` replaced a frame's
+ * generated shapes, `generated` stamped a new frame, `needs-confirm` left a
+ * stale frame untouched until the caller asks, `missing` named no frame, and
+ * `rejected` refused an unreadable text. The last three stamp nothing, so
+ * their counts are zero. `frameId` names the frame a success wrote to.
  */
-export type SourceApply = 'applied' | 'missing' | 'needs-confirm' | 'rejected';
+export type SourceOutcome = {
+  connectors: number;
+  figures: number;
+  frameId?: string;
+  groups: number;
+  status: 'applied' | 'generated' | 'needs-confirm' | 'missing' | 'rejected';
+};
 
 /** Whether an apply may replace a stale frame without asking. */
 export type SourceApplyOptions = {
   force?: boolean;
 };
+
+/** Where a generated frame lands when the board holds nothing to its right. */
+export type SourceGenerateOptions = {
+  viewport?: Viewport;
+};
+
+/** The gap a generated frame keeps from everything already on the board. */
+export const GENERATED_GAP = 64;
 
 /** The commands that carry a frame's Source onto the board. */
 export type SourceCommands = {
@@ -30,13 +52,52 @@ export type SourceCommands = {
    * A stale frame is left untouched unless `force` is set, so a hand edit to a
    * generated shape is never discarded on a keystroke; the caller asks, and
    * cancelling simply does nothing. A text that stamps nothing and earns an
-   * error is `rejected` the same way: no shapes move, the stored text stays.
+   * error is `rejected` with zero counts, the same way: no shapes move, the
+   * stored text stays.
    */
   applySource: (
     frameId: string,
     text: string,
     options?: SourceApplyOptions
-  ) => SourceApply;
+  ) => SourceOutcome;
+  /**
+   * Generates `text` into a new frame of its own, to the right of everything
+   * the board already holds — or at the centre of `viewport` on an empty
+   * board — sized to hold what it stamps. The frame and its shapes land as one
+   * gesture, so one undo takes them all back, and the frame is left selected
+   * and revealed in the view. A text that stamps nothing is `rejected`: no
+   * frame is born for an empty diagram.
+   */
+  generateSource: (
+    text: string,
+    options?: SourceGenerateOptions
+  ) => SourceOutcome;
+};
+
+/** A zero-count outcome: the command stamped nothing. */
+const emptyOutcome = (status: SourceOutcome['status']): SourceOutcome => ({
+  connectors: 0,
+  figures: 0,
+  groups: 0,
+  status,
+});
+
+/**
+ * The counts a stamp earns: connectors and groups by their kind, and every
+ * other stamped shape — figures and the title stamp alike — as a figure.
+ */
+const countsOf = (shapes: readonly Shape[]): SourceOutcome => {
+  const connectors = shapes.filter(
+    (shape) => shape.kind === 'connector'
+  ).length;
+  const groups = shapes.filter((shape) => shape.kind === 'group').length;
+
+  return {
+    connectors,
+    figures: shapes.length - connectors - groups,
+    groups,
+    status: 'applied',
+  };
 };
 
 /** The frame `frameId` names, or `null` when no frame holds it. */
@@ -70,19 +131,37 @@ const grownToFit = (
 };
 
 /**
+ * The frame grown just enough to hold `box` with `inset` to spare on every
+ * side. Grow-only, like `grownToFit`: a box already inside leaves the frame
+ * exactly as it was.
+ */
+const grownAround = (
+  frame: FrameShape,
+  box: Bounds,
+  inset: number
+): FrameShape => {
+  const x = Math.min(frame.x, box.x - inset);
+  const y = Math.min(frame.y, box.y - inset);
+  const right = Math.max(frame.x + frame.w, box.x + box.w + inset);
+  const bottom = Math.max(frame.y + frame.h, box.y + box.h + inset);
+
+  return { ...frame, h: bottom - y, w: right - x, x, y };
+};
+
+/**
  * The Source commands' wiring: the one write funnel. The parser and the mapping
- * stay in `model`, so this module only decides what an apply replaces and what
- * the frame remembers.
+ * stay in `model`, so this module only decides what an apply replaces, what a
+ * generation stamps, and what a frame remembers.
  */
 export const createSourceCommands = (core: StoreCore): SourceCommands => ({
   applySource: (frameId, text, options = {}) => {
     const board = core.board();
     const frame = frameOf(board.shapes, frameId);
     if (frame === null) {
-      return 'missing';
+      return emptyOutcome('missing');
     }
     if (frame.source?.stale === true && options.force !== true) {
-      return 'needs-confirm';
+      return emptyOutcome('needs-confirm');
     }
 
     const replaced = new Set(
@@ -99,7 +178,7 @@ export const createSourceCommands = (core: StoreCore): SourceCommands => ({
       generated.length === 0 &&
       mapped.diagnostics.some((diagnostic) => diagnostic.severity === 'error')
     ) {
-      return 'rejected';
+      return emptyOutcome('rejected');
     }
     const updated: FrameShape = {
       ...grownToFit(frame, generated, [...kept, ...generated]),
@@ -118,6 +197,107 @@ export const createSourceCommands = (core: StoreCore): SourceCommands => ({
       ],
     });
 
-    return 'applied';
+    return { ...countsOf(generated), frameId: frame.id, status: 'applied' };
+  },
+
+  generateSource: (text, options = {}) => {
+    const board = core.board();
+    const style = core.style();
+    const bounds = boardBounds(board);
+    const { viewport } = options;
+    const origin =
+      bounds === null
+        ? viewport !== undefined && viewport.w > 0 && viewport.h > 0
+          ? toWorld(core.view().camera, viewCentre(viewport))
+          : { x: 0, y: 0 }
+        : { x: bounds.x + bounds.w + GENERATED_GAP, y: bounds.y };
+    const used = new Set(board.shapes.map((shape) => shape.id));
+    const provisional: FrameShape = {
+      ...DEFAULT_FRAME_SIZE,
+      clip: true,
+      id: nextId('frame', used),
+      kind: 'frame',
+      locked: false,
+      opacity: 1,
+      parentId: null,
+      rotation: 0,
+      style,
+      variant: 'plain',
+      x: origin.x,
+      y: origin.y,
+    };
+
+    const first = mapSource(text, provisional, style, board.shapes);
+    if (first.shapes.length === 0) {
+      return emptyOutcome('rejected');
+    }
+
+    // Two passes, so the frame is born holding what it stamps: the first map
+    // measures against a default frame, the wrapper grows around that extent,
+    // and the second map stamps the same shapes — same ids, deterministically
+    // — inside the wrapper. If the second extent still spills, the wrapper
+    // grows once more without a remap, keeping the shapes where they landed.
+    const firstExtent = boundsOfShapes(first.shapes, [
+      ...board.shapes,
+      ...first.shapes,
+    ]);
+    const wrapper =
+      firstExtent === null
+        ? provisional
+        : grownAround(provisional, firstExtent, SOURCE_INSET);
+    const mapped = mapSource(text, wrapper, style, board.shapes);
+    if (mapped.shapes.length === 0) {
+      return emptyOutcome('rejected');
+    }
+    const extent = boundsOfShapes(mapped.shapes, [
+      ...board.shapes,
+      ...mapped.shapes,
+    ]);
+    const exceeds =
+      extent !== null &&
+      (extent.x < wrapper.x ||
+        extent.y < wrapper.y ||
+        extent.x + extent.w > wrapper.x + wrapper.w ||
+        extent.y + extent.h > wrapper.y + wrapper.h);
+    const born =
+      extent === null || !exceeds
+        ? wrapper
+        : grownAround(wrapper, extent, SOURCE_INSET);
+    const frame: FrameShape = {
+      ...born,
+      clip: true,
+      parentId: null,
+      source: {
+        generatedIds: mapped.shapes.map((shape) => shape.id),
+        stale: false,
+        text,
+      },
+    };
+
+    core.change({
+      ...board,
+      shapes: [...board.shapes, frame, ...mapped.shapes],
+    });
+
+    // View only, never history: the new frame is the selection, and the camera
+    // pans the least that reveals it. A zero viewport reveals nothing.
+    core.select([frame.id]);
+    if (viewport !== undefined && viewport.w > 0 && viewport.h > 0) {
+      core.setView({
+        ...core.view(),
+        camera: revealCamera(core.view().camera, viewport, {
+          h: frame.h,
+          w: frame.w,
+          x: frame.x,
+          y: frame.y,
+        }),
+      });
+    }
+
+    return {
+      ...countsOf(mapped.shapes),
+      frameId: frame.id,
+      status: 'generated',
+    };
   },
 });

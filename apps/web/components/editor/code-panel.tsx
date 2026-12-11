@@ -1,37 +1,43 @@
 'use client';
 
+import type { Viewport } from '@kiyora/editor';
 import { sourceState } from '@kiyora/editor';
-import { useBoard, useEditor, useSelection } from '@kiyora/editor/react';
+import { useBoard, useEditor } from '@kiyora/editor/react';
 import type { Board, FrameShape } from '@kiyora/model';
-import { diagnoseSource } from '@kiyora/model';
-import {
-  type ChangeEvent,
-  type KeyboardEvent,
-  type MouseEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { diagnoseSource, titleTextOf } from '@kiyora/model';
+import { IconX } from '@tabler/icons-react';
+import type { KeyboardEvent, MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '~/components/ui/button';
+import { SAMPLE_SOURCE } from './code-sample';
+import { CodeStaleDialog } from './code-stale-dialog';
+import {
+  type CodeDrafts,
+  codeDraftsKey,
+  loadCodeDrafts,
+  saveCodeDrafts,
+} from './source-drafts';
+import { SourceEditor, type SourceEditorHandle } from './source-editor';
+import { usePlatform } from './use-platform';
 
-/** The text a person is typing for one frame, before it is applied. */
-type Draft = {
-  frameId: string;
-  text: string;
+type Props = {
+  /** The frame this panel writes to, lifted to the shell so it survives closing. */
+  linkedFrameId: string | null;
+  onLinkedFrameChange: (frameId: string | null) => void;
+  viewport?: Viewport;
 };
 
 /**
- * The frame the panel writes to: a selected frame, or the frame whose Source
- * generated one of the selected shapes. Following a generated shape back to
- * its frame is what lets the panel show the frame go stale as the shape is
- * edited, instead of going blank until the frame is selected again.
+ * The frame a selection proposes linking to: the selected frame, or the frame
+ * whose Source generated the one selected shape.
  */
-const selectedFrame = (
+export const selectedFrame = (
   board: Board,
   selection: readonly string[]
 ): FrameShape | null => {
+  if (selection.length !== 1) {
+    return null;
+  }
   const chosen = board.shapes.find(
     (shape) => shape.kind === 'frame' && selection.includes(shape.id)
   );
@@ -47,145 +53,254 @@ const selectedFrame = (
   return source?.kind === 'frame' ? source : null;
 };
 
-/**
- * The offset where `line` starts, counting from one. A line past the end
- * lands at the end of the text, so a stale diagnostic still focuses it.
- */
-const lineStart = (text: string, line: number): number => {
-  let offset = 0;
-  for (let current = 1; current < line; current += 1) {
-    const next = text.indexOf('\n', offset);
-    if (next === -1) {
-      return text.length;
-    }
-    offset = next + 1;
-  }
-
-  return offset;
-};
+/** The count clause a successful apply reads aloud. */
+const tally = (
+  outcome: { connectors: number; figures: number },
+  verb: 'Added' | 'Updated'
+): string =>
+  `${verb} ${outcome.figures} shape${outcome.figures === 1 ? '' : 's'} · ${outcome.connectors} connector${outcome.connectors === 1 ? '' : 's'}.`;
 
 /**
- * The code panel: the selected Frame's Source, as text. Typing only changes this
- * panel — the board moves when Apply runs, and never before. Applying is one
- * gesture, so one undo takes the stamped shapes back, and the text stays on the
- * frame for the next open. A frame with no Source opens an empty panel.
- *
- * Diagnostics are parsed from the text on screen, while typing, so their line
- * numbers follow edits above them. That parse never writes the board: applying
- * stays the only thing that stamps shapes.
+ * The diagram-as-code panel: drafts kept per board, one apply gesture. Linked
+ * it updates its frame; unlinked it generates a new one. Typing only writes
+ * the draft — an error arms the apply, and a second press goes ahead.
  */
-export const CodePanel = () => {
+export const CodePanel = ({
+  linkedFrameId,
+  onLinkedFrameChange,
+  viewport,
+}: Props) => {
   const editor = useEditor();
   const board = useBoard();
-  const selection = useSelection();
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const frame = selectedFrame(board, selection);
-  const value =
-    draft !== null && draft.frameId === frame?.id
-      ? draft.text
-      : (frame?.source?.text ?? '');
-  const diagnostics = useMemo(() => diagnoseSource(value), [value]);
-  const sourceRef = useRef<HTMLTextAreaElement>(null);
-  const confirmRef = useRef<HTMLDialogElement>(null);
+  const platform = usePlatform();
+  const editorRef = useRef<SourceEditorHandle>(null);
+  const [drafts, setDrafts] = useState<CodeDrafts>({});
+  const [sampleUntouched, setSampleUntouched] = useState(true);
+  const [armedText, setArmedText] = useState<string | null>(null);
+  const [statusText, setStatusText] = useState<{
+    forValue: string;
+    message: string;
+  } | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const state = sourceState(frame?.source, value);
-
+  const foundFrame =
+    linkedFrameId === null
+      ? undefined
+      : board.shapes.find((shape) => shape.id === linkedFrameId);
+  const frame = foundFrame?.kind === 'frame' ? foundFrame : null;
   useEffect(() => {
-    const element = confirmRef.current;
-    if (element === null) {
+    // biome-ignore lint/suspicious/noUnnecessaryConditions: the mounted editor sets its handle before effects run
+    editorRef.current?.focus();
+    setDrafts(loadCodeDrafts(board.id));
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === codeDraftsKey(board.id)) {
+        setDrafts(loadCodeDrafts(board.id));
+      }
+    };
+    window.addEventListener('storage', onStorage);
+
+    return () => window.removeEventListener('storage', onStorage);
+  }, [board.id]);
+  const value =
+    frame === null
+      ? (drafts.unbound ?? (sampleUntouched ? SAMPLE_SOURCE : ''))
+      : (drafts.frames?.[frame.id] ?? frame.source?.text ?? '');
+
+  // Arming and status are keyed to the text (and link) that earned them, so
+  // typing or relinking dismisses them by derivation, not by effect.
+  const armedKey = `${linkedFrameId ?? ''}\u0000${value}`;
+  const armed = armedText === armedKey ? armedText : null;
+  const status = statusText?.forValue === value ? statusText.message : null;
+  const diagnostics = useMemo(() => diagnoseSource(value), [value]);
+  const diagnosticLines = new Map<number, 'error' | 'warning'>();
+  for (const diagnostic of diagnostics) {
+    const { line } = diagnostic.span.start;
+    if (diagnosticLines.get(line) !== 'error') {
+      diagnosticLines.set(line, diagnostic.severity);
+    }
+  }
+  const errorCount = diagnostics.filter(
+    (diagnostic) => diagnostic.severity === 'error'
+  ).length;
+  const state = sourceState(frame?.source, value);
+  const shapeIds = new Set(board.shapes.map((shape) => shape.id));
+  const generatedPresent =
+    frame?.source?.generatedIds.filter((id) => shapeIds.has(id)).length ?? 0;
+  const clearMode =
+    frame !== null && value.trim() === '' && generatedPresent > 0;
+  const label =
+    frame === null
+      ? ''
+      : (frame.text?.trim().split('\n')[0] ?? '') ||
+        titleTextOf(frame.source?.text ?? '') ||
+        'frame';
+  const onChange = (next: string) => {
+    setSampleUntouched(false);
+    if (frame !== null) {
+      const stored = frame.source?.text ?? '';
+      const frames =
+        next === stored
+          ? Object.fromEntries(
+              Object.entries(drafts.frames ?? {}).filter(
+                ([id]) => id !== frame.id
+              )
+            )
+          : { ...drafts.frames, [frame.id]: next };
+      const nextDrafts: CodeDrafts = { ...drafts, frames };
+      setDrafts(nextDrafts);
+      saveCodeDrafts(board.id, nextDrafts);
       return;
     }
-    if (confirming && !element.open) {
-      element.showModal();
+    const nextDrafts: CodeDrafts = { ...drafts, unbound: next };
+    setDrafts(nextDrafts);
+    saveCodeDrafts(board.id, nextDrafts);
+  };
+  const unlink = () => {
+    onLinkedFrameChange(null);
+    if (drafts.unbound === undefined) {
+      setSampleUntouched(true);
+    }
+    setArmedText(null);
+    setStatusText(null);
+  };
+  const runApply = (force = false) => {
+    const outcome =
+      frame === null
+        ? editor.generateSource(
+            value,
+            viewport === undefined ? {} : { viewport }
+          )
+        : editor.applySource(frame.id, clearMode ? '' : value, { force });
+
+    if (outcome.status === 'needs-confirm') {
+      setConfirming(true);
       return;
     }
-    if (!confirming) {
-      element.close();
+    if (outcome.status === 'rejected' || outcome.status === 'missing') {
+      setStatusText({
+        forValue: value,
+        message:
+          outcome.status === 'rejected'
+            ? 'Couldn’t draw this. Check the code and try again.'
+            : 'That frame is gone — code kept as draft.',
+      });
+      return;
     }
-  }, [confirming]);
 
-  const reveal = useCallback(
-    (line: number) => {
-      const textarea = sourceRef.current;
-      if (textarea === null) {
-        return;
-      }
-      const caret = lineStart(value, line);
-      textarea.focus();
-      textarea.setSelectionRange(caret, caret);
-    },
-    [value]
-  );
-
-  const onDiagnostic = useCallback(
-    (event: MouseEvent<HTMLButtonElement>) => {
-      const line = Number(event.currentTarget.dataset.line);
-      if (Number.isInteger(line)) {
-        reveal(line);
-      }
-    },
-    [reveal]
-  );
-
-  const apply = useCallback(
-    (force = false) => {
-      if (frame === null) {
-        return;
-      }
-      const result = editor.applySource(frame.id, value, { force });
-      if (result === 'needs-confirm') {
-        setConfirming(true);
-        return;
-      }
-      if (result !== 'applied') {
-        return;
-      }
-      setConfirming(false);
-      setDraft(null);
-    },
-    [editor, frame, value]
-  );
-
-  const cancelApply = useCallback(() => {
     setConfirming(false);
-  }, []);
-
-  const confirmApply = useCallback(() => {
-    apply(true);
-  }, [apply]);
-
-  const applyNow = useCallback(() => {
-    apply();
-  }, [apply]);
-
-  const onChange = useCallback(
-    (event: ChangeEvent<HTMLTextAreaElement>) => {
-      if (frame === null) {
-        return;
+    setArmedText(null);
+    if (outcome.status === 'generated') {
+      const cleared: CodeDrafts =
+        drafts.frames === undefined ? {} : { frames: drafts.frames };
+      setDrafts(cleared);
+      saveCodeDrafts(board.id, cleared);
+      if (outcome.frameId !== undefined) {
+        onLinkedFrameChange(outcome.frameId);
       }
-      setDraft({ frameId: frame.id, text: event.target.value });
-    },
-    [frame]
-  );
+      setStatusText({
+        forValue: value,
+        message: force
+          ? 'Rebuilt from the code. You can undo this.'
+          : tally(outcome, 'Added'),
+      });
+      return;
+    }
+    if (frame !== null) {
+      const frames = Object.fromEntries(
+        Object.entries(drafts.frames ?? {}).filter(([id]) => id !== frame.id)
+      );
+      const cleared: CodeDrafts = { ...drafts, frames };
+      setDrafts(cleared);
+      saveCodeDrafts(board.id, cleared);
+    }
+    setStatusText({
+      forValue: value,
+      message: clearMode
+        ? 'Cleared diagram. Undo restores it.'
+        : force
+          ? 'Rebuilt from the code. You can undo this.'
+          : tally(outcome, 'Updated'),
+    });
+  };
+  const tryApply = () => {
+    if (value.trim() === '' && !clearMode) {
+      return;
+    }
+    if (!clearMode && errorCount > 0 && armed === null) {
+      setArmedText(armedKey);
+      return;
+    }
+    runApply(false);
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) {
+      return;
+    }
+    event.preventDefault();
+    tryApply();
+  };
+  const onDiagnostic = (event: MouseEvent<HTMLButtonElement>) => {
+    const line = Number(event.currentTarget.dataset.line);
+    const column = Number(event.currentTarget.dataset.column);
+    if (Number.isInteger(line)) {
+      // biome-ignore lint/suspicious/noUnnecessaryConditions: the mounted editor sets its handle
+      editorRef.current?.revealLine(
+        line,
+        Number.isInteger(column) ? column : 1
+      );
+    }
+  };
 
-  const onKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLTextAreaElement>) => {
-      if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) {
-        return;
-      }
-      event.preventDefault();
-      apply();
-    },
-    [apply]
-  );
+  /** Cancels the stale confirmation, leaving board and text untouched. */
+  const cancelConfirm = () => setConfirming(false);
+
+  /** Confirms the stale confirmation, forcing the apply it paused. */
+  const confirmApply = () => runApply(true);
+  const buttonLabel = clearMode
+    ? 'Clear diagram'
+    : armed === null
+      ? frame === null
+        ? 'Generate diagram'
+        : 'Update diagram'
+      : frame === null
+        ? 'Generate anyway'
+        : 'Apply anyway';
 
   return (
     <section
       className='flex h-full min-h-0 flex-col gap-2 overflow-y-auto p-3'
       data-testid='code'
     >
-      <h2 className='font-heading font-medium text-sm'>Source</h2>
-      {state.pending ? (
+      {frame === null ? null : (
+        <div
+          className={`flex items-start justify-between gap-2 rounded border px-2 py-1 text-xs ${
+            state.stale
+              ? 'border-amber-500/50 bg-amber-500/10'
+              : 'border-border bg-muted'
+          }`}
+          data-testid='code-link'
+        >
+          {state.stale ? (
+            <span>
+              {`“${label}” was edited on the canvas. Updating from this code replaces those edits.`}
+              <span className='block'>
+                {`${generatedPresent} shapes this code generated are still on the canvas.`}
+              </span>
+            </span>
+          ) : (
+            <span>{`Editing “${label}”. Updating replaces it and keeps shapes added by hand.`}</span>
+          )}
+          <Button
+            aria-label='Stop editing this diagram'
+            data-testid='code-unlink'
+            onClick={unlink}
+            size='icon-xs'
+            variant='ghost'
+          >
+            <IconX />
+          </Button>
+        </div>
+      )}
+      {frame !== null && state.pending ? (
         <p
           className='rounded border border-border bg-muted px-2 py-1 text-xs'
           data-testid='code-pending'
@@ -193,115 +308,90 @@ export const CodePanel = () => {
           Pending — not applied
         </p>
       ) : null}
-      {state.stale ? (
-        <p
-          className='rounded border border-border px-2 py-1 text-destructive text-xs'
-          data-testid='code-stale'
-        >
-          Stale — generated shapes edited by hand
-        </p>
-      ) : null}
-      {frame === null ? (
-        <p className='text-muted-foreground text-xs' data-testid='code-empty'>
-          Select a frame to write its source.
-        </p>
-      ) : null}
-      <textarea
-        aria-describedby='code-hint'
-        aria-label='Source'
-        className='min-h-40 flex-1 resize-none rounded border border-border bg-background p-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50'
-        data-testid='code-source'
-        disabled={frame === null}
+      <SourceEditor
+        diagnostics={diagnosticLines}
         onChange={onChange}
         onKeyDown={onKeyDown}
-        ref={sourceRef}
-        spellCheck={false}
+        ref={editorRef}
         value={value}
       />
+      {armed !== null && errorCount > 0 ? (
+        <p
+          className='rounded border border-border px-2 py-1 text-xs'
+          data-testid='code-armed'
+          role='alert'
+        >
+          {errorCount === 1
+            ? '⚠ 1 error — that line will be skipped'
+            : `⚠ ${errorCount} errors — those lines will be skipped`}
+        </p>
+      ) : null}
       {diagnostics.length > 0 ? (
         <ul
           aria-label='Diagnostics'
           className='flex shrink-0 flex-col gap-1'
           data-testid='code-diagnostics'
         >
-          {diagnostics.map((diagnostic, index) => {
-            const {
-              message,
-              severity,
-              span: {
-                start: { line },
-              },
-            } = diagnostic;
-
-            return (
-              <li key={`${line}-${index}`}>
-                <button
-                  className={`w-full rounded border border-border px-2 py-1 text-left text-xs hover:bg-muted ${
-                    severity === 'error'
-                      ? 'text-destructive'
-                      : 'text-muted-foreground'
-                  }`}
-                  data-line={line}
-                  data-severity={severity}
-                  data-testid='code-diagnostic'
-                  onClick={onDiagnostic}
-                  type='button'
-                >
-                  <span className='font-medium'>{severity}</span>
-                  <span> · {message}</span>
-                  <span className='ml-1 opacity-70'>Line {line}</span>
-                </button>
-              </li>
-            );
-          })}
+          {diagnostics.map((diagnostic, index) => (
+            <li key={`${diagnostic.span.start.line}-${index}`}>
+              <button
+                className={`w-full rounded border border-border px-2 py-1 text-left text-xs hover:bg-muted ${
+                  diagnostic.severity === 'error'
+                    ? 'text-destructive'
+                    : 'text-muted-foreground'
+                }`}
+                data-column={diagnostic.span.start.column}
+                data-line={diagnostic.span.start.line}
+                data-severity={diagnostic.severity}
+                data-testid='code-diagnostic'
+                onClick={onDiagnostic}
+                type='button'
+              >
+                <span className='font-medium'>{diagnostic.severity}</span>
+                <span> · {diagnostic.message}</span>
+                <span className='ml-1 opacity-70'>
+                  Line {diagnostic.span.start.line}
+                </span>
+              </button>
+            </li>
+          ))}
         </ul>
       ) : null}
+      {status === null ? null : (
+        <p className='text-xs' data-testid='code-status' role='status'>
+          {status}
+        </p>
+      )}
       <p className='text-muted-foreground text-xs' id='code-hint'>
-        {frame === null
-          ? 'The source applies to the selected frame.'
-          : 'Ctrl or Command + Enter applies it to the frame.'}
+        {platform === 'macos'
+          ? `⌘ + ↵ to ${frame === null ? 'generate' : 'update'}`
+          : `Ctrl + ↵ to ${frame === null ? 'generate' : 'update'}`}
       </p>
       <Button
         data-testid='code-apply'
-        disabled={frame === null}
-        onClick={applyNow}
+        disabled={value.trim() === '' && !clearMode}
+        onClick={tryApply}
         size='sm'
         variant='outline'
       >
-        Apply to frame
+        {buttonLabel}
       </Button>
-      <dialog
-        aria-label='Replace hand edits'
-        className='m-auto w-80 rounded-lg border border-border bg-background p-6 text-foreground outline-none backdrop:bg-foreground/20'
-        data-testid='code-confirm'
-        onClose={cancelApply}
-        ref={confirmRef}
-      >
-        <h2 className='font-heading font-semibold text-base'>
-          Replace hand edits?
-        </h2>
-        <p className='mt-2 text-muted-foreground text-xs'>
-          Shapes this source generated were edited by hand. Applying replaces
-          them. Shapes you added inside the frame stay.
+      {value.trim() === '' && !clearMode ? (
+        <p
+          className='text-muted-foreground text-xs'
+          data-testid='code-empty-hint'
+        >
+          Nothing to draw yet. Add a node or an edge.
         </p>
-        <div className='mt-4 flex justify-end gap-2'>
-          <Button
-            data-testid='code-confirm-cancel'
-            onClick={cancelApply}
-            size='sm'
-            variant='outline'
-          >
-            Cancel
-          </Button>
-          <Button
-            data-testid='code-confirm-apply'
-            onClick={confirmApply}
-            size='sm'
-          >
-            Apply anyway
-          </Button>
-        </div>
-      </dialog>
+      ) : null}
+      <CodeStaleDialog
+        confirmLabel={clearMode ? 'Clear anyway' : 'Apply anyway'}
+        label={label}
+        onCancel={cancelConfirm}
+        onConfirm={confirmApply}
+        open={confirming}
+        remaining={generatedPresent}
+      />
     </section>
   );
 };

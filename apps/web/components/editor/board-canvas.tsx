@@ -8,6 +8,7 @@ import {
   selectionBounds,
   shapeAt,
   toWorld,
+  type Viewport,
   visibleBounds,
 } from '@kiyora/editor';
 import { useBoard, useEditor, useSelection } from '@kiyora/editor/react';
@@ -46,6 +47,7 @@ type Props = {
   onOpenDeck: () => void;
   onOpenCode: () => void;
   onImportFile: () => void;
+  onViewportChange?: (viewport: Viewport) => void;
 };
 
 /**
@@ -88,6 +90,7 @@ export const BoardCanvas = ({
   onOpenDeck,
   onOpenCode,
   onImportFile,
+  onViewportChange,
 }: Props) => {
   const board = useBoard();
   const editor = useEditor();
@@ -149,6 +152,11 @@ export const BoardCanvas = ({
       revealCamera(editor.getView().camera, surface.viewport, bounds)
     );
   }, [board, editor, selection, surface.view.navigating, surface.viewport]);
+
+  /** Reports the canvas's measured size upward, so a generation can land at its centre. */
+  useEffect(() => {
+    onViewportChange?.(surface.viewport);
+  }, [onViewportChange, surface.viewport]);
 
   /** Navigation belongs to the canvas, so focus leaving it leaves the mode. */
   useEffect(() => {

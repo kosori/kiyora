@@ -1,11 +1,17 @@
 'use client';
 
-import type { LibraryEntry } from '@kiyora/editor';
-import { useBoard, useEditor, useView } from '@kiyora/editor/react';
+import type { LibraryEntry, Viewport } from '@kiyora/editor';
+import {
+  useBoard,
+  useEditor,
+  useSelection,
+  useView,
+} from '@kiyora/editor/react';
 import { IconHelp, IconLogin } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { BoardCanvas } from './board-canvas';
+import { selectedFrame } from './code-panel';
 import { ConflictDialog } from './conflict-dialog';
 import { CopyStatus } from './copy-status';
 import { CrashProbe } from './crash-probe';
@@ -43,12 +49,16 @@ export const EditorShell = ({
 }) => {
   const editor = useEditor();
   const board = useBoard();
+  const selection = useSelection();
   const { zen } = useView();
   const [shortcuts, setShortcuts] = useState(false);
   const [resolving, setResolving] = useState(conflictOpen);
   const [panel, setPanel] = useState<RailPanel>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [importSignal, setImportSignal] = useState(0);
+  const [linkedFrameId, setLinkedFrameId] = useState<string | null>(null);
+  const [dismissedFrameId, setDismissedFrameId] = useState<string | null>(null);
+  const [viewport, setViewport] = useState<Viewport>({ h: 0, w: 0 });
   const { appearance, setAppearance } = useAppearance();
   const { health, sync } = useAutosave(editor, autosave);
 
@@ -63,6 +73,51 @@ export const EditorShell = ({
 
   const toggleShortcuts = useCallback(() => {
     setShortcuts((open) => !open);
+  }, []);
+
+  const proposal = selectedFrame(board, selection);
+  const proposalId = proposal?.id ?? null;
+
+  /**
+   * The code panel follows the selection: a new proposal links itself unless
+   * the person dismissed that very frame, and a linked frame that leaves the
+   * board clears both the link and the dismissal.
+   */
+  useEffect(() => {
+    if (
+      proposalId !== null &&
+      proposalId !== linkedFrameId &&
+      proposalId !== dismissedFrameId
+    ) {
+      setLinkedFrameId(proposalId);
+    }
+  }, [dismissedFrameId, linkedFrameId, proposalId]);
+
+  useEffect(() => {
+    if (
+      linkedFrameId !== null &&
+      !board.shapes.some((shape) => shape.id === linkedFrameId)
+    ) {
+      setLinkedFrameId(null);
+      setDismissedFrameId(null);
+    }
+  }, [board.shapes, linkedFrameId]);
+
+  const onLinkedFrameChange = useCallback(
+    (frameId: string | null) => {
+      if (frameId !== null) {
+        setLinkedFrameId(frameId);
+        setDismissedFrameId(null);
+        return;
+      }
+      setDismissedFrameId(proposalId ?? linkedFrameId);
+      setLinkedFrameId(null);
+    },
+    [linkedFrameId, proposalId]
+  );
+
+  const onViewportChange = useCallback((next: Viewport) => {
+    setViewport(next);
   }, []);
 
   const openDeck = useCallback(() => setPanel('deck'), []);
@@ -88,6 +143,7 @@ export const EditorShell = ({
           onOpenCode={openCode}
           onOpenDeck={openDeck}
           onShowShortcuts={toggleShortcuts}
+          onViewportChange={onViewportChange}
         />
         {zen ? null : (
           <>
@@ -136,7 +192,13 @@ export const EditorShell = ({
             </div>
             <PanelBoundary label='Rail'>
               <CrashProbe name='rail'>
-                <RightRail onPanelChange={setPanel} panel={panel} />
+                <RightRail
+                  linkedFrameId={linkedFrameId}
+                  onLinkedFrameChange={onLinkedFrameChange}
+                  onPanelChange={setPanel}
+                  panel={panel}
+                  viewport={viewport}
+                />
               </CrashProbe>
             </PanelBoundary>
             <button

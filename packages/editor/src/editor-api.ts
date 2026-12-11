@@ -20,7 +20,7 @@ import type { NavigationDirection } from './navigation';
 import type { ImagePlacement, Placement } from './placement';
 import type { Restyle } from './restyle';
 import type { Selection } from './selection';
-import type { SourceApply } from './source-commands';
+import type { SourceGenerateOptions, SourceOutcome } from './source-commands';
 import type { Gesture, PresentState, View } from './state';
 import type { Tool } from './tools';
 
@@ -122,7 +122,19 @@ export type Editor = {
     frameId: string,
     text: string,
     options?: { force?: boolean }
-  ) => SourceApply;
+  ) => SourceOutcome;
+  /**
+   * Generates diagram source into a new frame of its own: to the right of
+   * everything the board holds, or at the centre of `viewport` when the board
+   * is empty. The frame is born fitted around what it stamps, the text is
+   * stored on it, and the frame is left selected and revealed. One call is one
+   * gesture, so one undo takes the frame and its shapes back. A text that
+   * stamps nothing is `rejected` with zero counts, and no frame is born.
+   */
+  generateSource: (
+    text: string,
+    options?: SourceGenerateOptions
+  ) => SourceOutcome;
   /**
    * Opens the label edit's transaction, so every write between this and
    * `endTextEdit` is one gesture and one history entry. Joins one already open —
