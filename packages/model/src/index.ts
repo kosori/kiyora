@@ -37,8 +37,13 @@ export {
 export {
   type Anchor,
   anchorSchema,
+  BADGE_POSITIONS,
+  type Badge,
+  type BadgePosition,
   type Board,
   type BoardSettings,
+  badgePositionSchema,
+  badgeSchema,
   boardSchema,
   type Camera,
   type ConnectorShape,

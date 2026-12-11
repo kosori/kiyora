@@ -22,6 +22,7 @@ import {
   edgeHeads,
   edgeStyle,
   figureOf,
+  nodeBadge,
   nodeStyle,
   routeOf,
   titleTextOf,
@@ -245,10 +246,16 @@ export const mapSource = (
         y: placement.y,
       };
 
+      const badge = nodeBadge(diagram, node);
+
       return [
         figure.kind === 'sticky'
           ? { ...common, fit: 'auto' as const, kind: 'sticky' as const }
-          : { ...common, kind: figure.figure },
+          : {
+              ...common,
+              ...(badge === undefined ? {} : { badge }),
+              kind: figure.figure,
+            },
       ];
     }
   );

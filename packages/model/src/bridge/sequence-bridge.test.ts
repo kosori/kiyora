@@ -178,7 +178,7 @@ describe('mapping a sequence source onto a frame', () => {
     expect(first.from).toEqual({ kind: 'free', x: 204, y: 244 });
     expect(first.to).toEqual({ kind: 'free', x: 404, y: 244 });
     expect(first).toMatchObject({
-      end: 'arrow',
+      end: 'open-chevron',
       route: 'straight',
       start: 'none',
       style: { dash: 'solid' },
@@ -195,14 +195,14 @@ describe('mapping a sequence source onto a frame', () => {
     );
 
     expect(connectorAt(shapes, 2)).toMatchObject({
-      end: 'arrow',
+      end: 'open-chevron',
       start: 'none',
       style: { dash: 'dashed' },
       text: 'later',
     });
     expect(connectorAt(shapes, 3)).toMatchObject({
-      end: 'arrow',
-      start: 'arrow',
+      end: 'open-chevron',
+      start: 'open-chevron',
       style: { dash: 'solid' },
       text: 'both',
     });
@@ -212,7 +212,7 @@ describe('mapping a sequence source onto a frame', () => {
     const shapes = mapped('sequence\nAlice <- Bob: ping');
 
     expect(connectorAt(shapes, 2)).toMatchObject({
-      end: 'arrow',
+      end: 'open-chevron',
       start: 'none',
       text: 'ping',
     });

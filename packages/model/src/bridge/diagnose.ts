@@ -15,6 +15,7 @@ import {
   refusalFor,
   stripNaiveComment,
 } from './refusals';
+import { nodeBadge, stampedBadgeNames } from './vocabulary';
 
 /** Whether two diagnostics are the same problem at the same place. */
 const sameDiagnostic = (a: Diagnostic, b: Diagnostic): boolean =>
@@ -152,13 +153,19 @@ const undrawnWarnings = (
     }
   };
 
-  diagramField('icons', diagram.icons !== undefined);
+  diagramField(
+    'icons',
+    diagram.icons !== undefined && stampedBadgeNames(diagram).length === 0
+  );
   diagramField('legend', diagram.legend !== undefined);
   diagramField('kanban', diagram.kanban === true);
   diagramField('swimlanes', diagram.swimlanes === true);
   for (const node of diagram.nodes) {
+    if (node.icon !== undefined && nodeBadge(diagram, node) === undefined) {
+      warnings.push(undrawnWarning('icon', node.span));
+    }
     for (const field of NODE_UNDRAWN) {
-      if (node[field] !== undefined) {
+      if (field !== 'icon' && node[field] !== undefined) {
         warnings.push(undrawnWarning(field, node.span));
       }
     }

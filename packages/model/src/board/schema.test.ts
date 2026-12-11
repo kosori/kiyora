@@ -277,6 +277,44 @@ describe('an icon', () => {
   });
 });
 
+describe('a badge on a figure', () => {
+  it('hangs a named icon over the figure it rides on', () => {
+    const authored = shape({ badge: { name: 'star', position: 'hanging' } });
+
+    expect(parseBoard(board({ shapes: [authored] })).shapes[0]).toEqual(
+      authored
+    );
+  });
+
+  it('has no badge until one is stamped, so an old figure reads bare', () => {
+    const [parsed] = parseBoard(board({ shapes: [shape()] })).shapes;
+
+    expect(parsed).not.toHaveProperty('badge');
+  });
+
+  it('rejects a position this slice does not draw yet', () => {
+    const issues = boardIssues(
+      board({
+        shapes: [shape({ badge: { name: 'star', position: 'inside' } })],
+      })
+    );
+
+    expect(issues.map((issue) => issue.path)).toEqual([
+      'shapes.0.badge.position',
+    ]);
+  });
+
+  it('rejects a badge with no icon name', () => {
+    const issues = boardIssues(
+      board({
+        shapes: [shape({ badge: { name: '', position: 'hanging' } })],
+      })
+    );
+
+    expect(issues.map((issue) => issue.path)).toEqual(['shapes.0.badge.name']);
+  });
+});
+
 describe('a table', () => {
   const tableShape = (overrides: Record<string, unknown> = {}) =>
     shape({

@@ -7,7 +7,7 @@ import { shapeBaseSchema } from './shape-base';
 import { tableSchema } from './table';
 
 /** The board's schema version. A migration bumps it. */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /**
  * The figure kinds: every shape the grammar names, less the ones a dedicated
@@ -23,7 +23,32 @@ export type FigureKind = z.infer<typeof figureKindSchema>;
 /** The figure kinds, in the grammar's order, for a picker that shows them all. */
 export const FIGURE_KINDS: readonly FigureKind[] = figureKindSchema.options;
 
-const figureSchema = shapeBaseSchema.extend({ kind: figureKindSchema });
+/** Where a figure's badge hangs. Only the hanging corner exists for now. */
+export const BADGE_POSITIONS = ['hanging'] as const;
+
+/** Where a figure's badge hangs. */
+export const badgePositionSchema = z.enum(BADGE_POSITIONS);
+
+/** Where a figure's badge hangs. */
+export type BadgePosition = z.infer<typeof badgePositionSchema>;
+
+/**
+ * A badge on a figure: one icon from the dataset, hung over the figure's
+ * top-left corner. It carries only the icon's name, like an icon shape, so a
+ * name this build does not know paints no badge rather than a placeholder.
+ */
+export const badgeSchema = z.object({
+  name: z.string().min(1),
+  position: badgePositionSchema,
+});
+
+/** A badge on a figure: a named icon hung at one corner. */
+export type Badge = z.infer<typeof badgeSchema>;
+
+const figureSchema = shapeBaseSchema.extend({
+  badge: badgeSchema.optional(),
+  kind: figureKindSchema,
+});
 
 /** A figure: the shapes the vocabulary draws from a name. */
 export type FigureShape = z.infer<typeof figureSchema>;

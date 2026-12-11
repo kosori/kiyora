@@ -326,3 +326,60 @@ describe('painting an icon', () => {
     );
   });
 });
+
+describe('painting a figure badge', () => {
+  const badged = (overrides: Record<string, unknown> = {}) =>
+    shape({ badge: { name: 'star', position: 'hanging' }, ...overrides });
+
+  const icons = { star: 'M4 4 L20 20' };
+
+  it('paints the chip and its glyph over the figure, on top', () => {
+    const paint = paintBoard(board([badged()]), { icons, theme: 'light' });
+    const paths = paint.children[0]?.paths ?? [];
+
+    expect(paths).toHaveLength(3);
+    expect(paths[1]).toMatchObject({
+      fill: '#ffffff',
+      stroke: '#1e1e1e',
+      strokeWidth: 1.5,
+    });
+    expect(paths[1]?.d).toContain('A 6 6');
+    expect(paths[2]).toMatchObject({
+      d: 'M4 4 L20 20',
+      fill: 'none',
+      transform: 'translate(-2 -2) scale(0.667)',
+    });
+  });
+
+  it('paints the chip in the dark canvas colour on a dark theme', () => {
+    const paint = paintBoard(board([badged()]), { icons, theme: 'dark' });
+
+    expect(paint.children[0]?.paths[1]?.fill).toBe('#1e1e1e');
+  });
+
+  it('turns the badge with its figure', () => {
+    const paint = paintBoard(board([badged({ rotation: 90 })]), {
+      icons,
+      theme: 'light',
+    });
+    const paths = paint.children[0]?.paths ?? [];
+
+    expect(paths[1]?.transform).toBe('rotate(90 50 30)');
+    expect(paths[2]?.transform).toContain('rotate(90 50 30)');
+  });
+
+  it('paints no badge when no dataset has arrived yet', () => {
+    const paint = paintBoard(board([badged()]), light);
+
+    expect(paint.children[0]?.paths).toHaveLength(1);
+  });
+
+  it('paints no badge for a name the dataset does not know', () => {
+    const paint = paintBoard(
+      board([badged({ badge: { name: 'not-an-icon', position: 'hanging' } })]),
+      { icons, theme: 'light' }
+    );
+
+    expect(paint.children[0]?.paths).toHaveLength(1);
+  });
+});

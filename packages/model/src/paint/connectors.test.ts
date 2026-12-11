@@ -231,6 +231,18 @@ describe('heads, chosen per end', () => {
     expect(end?.d).toMatch(/^M .* L .* L .* Z$/);
   });
 
+  it('draws an open chevron as two stroke-only lines at the tip', () => {
+    const ink = connectorInk(
+      connector({ end: 'open-chevron', start: 'none' }),
+      shapes
+    );
+
+    const [only] = heads(ink);
+    expect(only?.d).toBe('M 300 30 L 288 36 M 300 30 L 288 24');
+    expect(only?.filled).toBeUndefined();
+    expect(heads(ink)[1]).toBeUndefined();
+  });
+
   it('draws no head at all when both ends are none', () => {
     const ink = connectorInk(connector({ end: 'none', start: 'none' }), shapes);
 

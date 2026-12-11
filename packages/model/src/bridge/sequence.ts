@@ -126,7 +126,7 @@ export const mapSequence = (
 
     return [
       {
-        end: 'arrow',
+        end: 'open-chevron',
         from: { kind: 'free', x: placement.x1, y: placement.y },
         h: box.h,
         id: nextId('connector', used),
@@ -136,7 +136,7 @@ export const mapSequence = (
         parentId: frame.id,
         rotation: 0,
         route: 'straight',
-        start: message.bidirectional === true ? 'arrow' : 'none',
+        start: message.bidirectional === true ? 'open-chevron' : 'none',
         style: { ...style, dash: message.dashed === true ? 'dashed' : 'solid' },
         ...(message.label ? { text: message.label } : {}),
         to: { kind: 'free', x: placement.x2, y: placement.y },

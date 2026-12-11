@@ -15,7 +15,7 @@ import {
   resolveShape,
   type Corner as SourceCorner,
 } from '@kiyora/dsl';
-import type { FigureKind, Head, Route } from '../board/schema';
+import type { Badge, FigureKind, Head, Route } from '../board/schema';
 import type { Style } from '../board/shape-base';
 
 /**
@@ -42,6 +42,88 @@ export const figureOf = (token: string | undefined): SourceFigure => {
     ? { kind: 'sticky' }
     : { figure: shape, kind: 'figure' };
 };
+
+/**
+ * The shipped dataset's names, one space-joined string. The paths stay behind
+ * the dynamic import that loads the dataset on demand; the bridge needs only
+ * the names to know whether a source icon can be drawn. A test pins this list
+ * to the dataset's keys, so the two cannot drift apart silently.
+ */
+export const DATASET_ICON_NAMES = new Set(
+  `alert-circle archive arrow-back-up arrow-down arrow-down-right
+arrow-forward-up arrow-left arrow-narrow-down arrow-narrow-left
+arrow-narrow-right arrow-narrow-up arrow-right arrow-up arrow-up-right
+arrows-exchange arrows-join arrows-split bell binary bluetooth book bookmark
+box brain brand-docker brand-github brand-nextjs brand-nodejs brand-python
+brand-react brand-typescript brush bug bulb calculator calendar camera
+chart-area chart-bar chart-dots chart-histogram chart-line chart-pie check
+chevron-down chevron-left chevron-right chevron-up circle-check
+circle-dashed circle-x clipboard clipboard-check clock cloud cloud-download
+cloud-rain cloud-upload code coins compass cpu credit-card currency-dollar
+database device-desktop device-laptop device-mobile device-tablet download
+edit eye eye-off feather file file-code file-text file-zip filter flag
+flag-2 flag-3 folder folder-open git-branch git-commit git-merge
+git-pull-request globe hammer heart help-circle home hourglass info-circle
+key layout-grid link list loader lock lock-open mail map-pin message minus
+moon music notebook package palette pencil phone photo pin plug-connected
+plus presentation progress receipt refresh rocket rotate-clockwise
+rotate-clockwise-2 router ruler scissors search server server-2 settings
+shield shopping-cart star sun table tag terminal tool tools trash upload
+user user-check user-circle user-plus users wallet wifi x`.split(/\s+/)
+);
+
+/**
+ * The source words for icons that are not dataset names, mapped to the
+ * dataset name that draws them. Only words whose target the dataset ships
+ * belong here; a word with no honest target stays unmapped and warns.
+ */
+export const ICON_ALIASES: Record<string, string> = {
+  api: 'code',
+  browser: 'device-desktop',
+  cache: 'database',
+  component: 'plug-connected',
+  db: 'database',
+  mobile: 'device-mobile',
+};
+
+/** The dataset icon a source icon word names, or `undefined` when none does. */
+export const resolveIcon = (name: string): string | undefined => {
+  const token = name.trim().toLowerCase();
+
+  return DATASET_ICON_NAMES.has(token) ? token : ICON_ALIASES[token];
+};
+
+/**
+ * The badge a source node stamps, when it stamps one: the diagram asks for
+ * badges (`icons: badge`, which the parser also reads `hanging` as), the node
+ * names an icon, the node is a figure rather than a sticky, and the icon
+ * resolves. Anything else stamps no badge.
+ */
+export const nodeBadge = (
+  diagram: Pick<GraphDiagram, 'icons'>,
+  node: Pick<Node, 'icon' | 'shape'>
+): Badge | undefined => {
+  if (
+    diagram.icons !== 'badge' ||
+    node.icon === undefined ||
+    figureOf(node.shape).kind !== 'figure'
+  ) {
+    return undefined;
+  }
+  const name = resolveIcon(node.icon);
+
+  return name === undefined ? undefined : { name, position: 'hanging' };
+};
+
+/** The names of every badge a diagram stamps, in node order. */
+export const stampedBadgeNames = (
+  diagram: Pick<GraphDiagram, 'icons' | 'nodes'>
+): string[] =>
+  diagram.nodes.flatMap((node) => {
+    const badge = nodeBadge(diagram, node);
+
+    return badge === undefined ? [] : [badge.name];
+  });
 
 /** A palette colour resolved from a source token, or the fallback. */
 const colourOf = (

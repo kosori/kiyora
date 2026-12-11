@@ -102,7 +102,7 @@ describe('the migration chain', () => {
     expect(frame).not.toHaveProperty('source');
   });
 
-  it('stamps an older board to the icon version without rewriting a shape', () => {
+  it('stamps an older board to the current version without rewriting a shape', () => {
     const before = fixture(SCHEMA_VERSION - 1) as Record<string, unknown>;
     const lifted = migratePayload(before);
 

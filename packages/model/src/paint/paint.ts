@@ -32,6 +32,7 @@ import {
 } from './frame-geometry';
 import { isLabelledGroup } from './group-box';
 import { paintGroupContainer } from './group-container';
+import { paintIconBadge } from './icon-badge';
 import { type PaintImage, paintImage } from './image';
 import { highlightersFirst, paintInk } from './ink';
 import { FOREGROUND, paintColour, type Theme } from './palette';
@@ -115,7 +116,12 @@ const paintFigure = (shape: FigureShape, context: PaintContext): Paint => {
     })
   );
 
-  return { children: [], paths };
+  const badge =
+    shape.badge === undefined
+      ? []
+      : paintIconBadge(shape.badge, shape, context);
+
+  return { children: [], paths: [...paths, ...badge] };
 };
 
 /**

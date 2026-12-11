@@ -330,6 +330,7 @@ export const HEADS = [
 	'uml-generalization',
 	'uml-composition',
 	'uml-aggregation',
+	'open-chevron',
 ] as const;
 export type Head = (typeof HEADS)[number];
 

@@ -109,6 +109,18 @@ const headInk = (
   if (head === 'arrow') {
     return { d: triangleAt(tip, angle, size), filled: true, head: true };
   }
+  if (head === 'open-chevron') {
+    const back = polar(tip, angle + Math.PI, size);
+    const across = {
+      x: -Math.sin(angle) * size * 0.5,
+      y: Math.cos(angle) * size * 0.5,
+    };
+
+    return {
+      d: `${BAR(tip, { x: back.x + across.x, y: back.y + across.y })} ${BAR(tip, { x: back.x - across.x, y: back.y - across.y })}`,
+      head: true,
+    };
+  }
   if (head === 'circle') {
     return { d: dotAt(tip, size * 0.35), filled: true, head: true };
   }

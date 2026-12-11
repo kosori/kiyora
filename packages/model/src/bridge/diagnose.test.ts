@@ -5,8 +5,11 @@ import {
   mapSource,
   parseBoard,
   SCHEMA_VERSION,
+  type Shape,
 } from '@kiyora/model';
+import { ICONS } from '@kiyora/model/icons';
 import { describe, expect, it } from 'vitest';
+import { DATASET_ICON_NAMES, ICON_ALIASES } from './vocabulary';
 
 const styleOf = {
   corner: 'sharp',
@@ -293,5 +296,89 @@ describe('diagnosing a source', () => {
       expect.stringContaining('unknown attribute "wobble"'),
     ]);
     expect(stamps('Box [wobble]')).toBe(true);
+  });
+});
+
+describe('badge stamping and its warnings', () => {
+  /** The shape a source stamps carrying `text`, from the bridge alone. */
+  const stampedNamed = (source: string, text: string): Shape => {
+    const shape = mapSource(source, frameOf(), styleOf, []).shapes.find(
+      (one) => one.text === text
+    );
+    if (shape === undefined) {
+      throw new Error(`the source stamped no shape named ${text}`);
+    }
+
+    return shape;
+  };
+
+  it('stamps a hanging badge for a resolved icon word, and warns nothing', () => {
+    const source = 'icons: badge\nA [icon: api]\nA -> B';
+
+    expect(stampedNamed(source, 'A')).toMatchObject({
+      badge: { name: 'code', position: 'hanging' },
+    });
+    expect(diagnoseSource(source)).toEqual([]);
+  });
+
+  it('reads the hanging spelling as a badge, like the badge spelling', () => {
+    const source = 'icons: hanging\nA [icon: star]';
+
+    expect(stampedNamed(source, 'A')).toMatchObject({
+      badge: { name: 'star', position: 'hanging' },
+    });
+    expect(diagnoseSource(source)).toEqual([]);
+  });
+
+  it('warns for an inside icon, which stamps no badge yet', () => {
+    const source = 'icons: inside\nA [icon: api]';
+
+    expect(stampedNamed(source, 'A')).not.toHaveProperty('badge');
+    expect(messagesOf(source)).toEqual([
+      "icons isn't drawn yet",
+      "icon isn't drawn yet",
+    ]);
+  });
+
+  it('warns for an icon word the dataset cannot draw, badge mode or not', () => {
+    const source = 'icons: badge\nA [icon: queue]';
+
+    expect(stampedNamed(source, 'A')).not.toHaveProperty('badge');
+    expect(messagesOf(source)).toEqual([
+      "icons isn't drawn yet",
+      "icon isn't drawn yet",
+    ]);
+  });
+
+  it('warns only on the directive when no node names an icon', () => {
+    const source = 'icons: badge\nA [cloud]\nA -> B';
+
+    expect(stampedNamed(source, 'A')).not.toHaveProperty('badge');
+    expect(messagesOf(source)).toEqual(["icons isn't drawn yet"]);
+  });
+
+  it('stamps no badge on a sticky, and warns for its icon', () => {
+    const source = 'icons: badge\nNote [sticky, icon: api]';
+
+    expect(stampedNamed(source, 'Note')).toMatchObject({ kind: 'sticky' });
+    expect(stampedNamed(source, 'Note')).not.toHaveProperty('badge');
+    expect(messagesOf(source)).toContain("icon isn't drawn yet");
+  });
+
+  it('names a head the grammar now offers, open-chevron included', () => {
+    const source = 'A -> B [head: open-chevron]';
+    const connector = mapSource(source, frameOf(), styleOf, []).shapes.find(
+      (shape) => shape.kind === 'connector'
+    );
+
+    expect(connector).toMatchObject({ end: 'open-chevron', start: 'none' });
+    expect(diagnoseSource(source)).toEqual([]);
+  });
+
+  it('keeps its icon names and alias targets inside the shipped dataset', () => {
+    expect([...DATASET_ICON_NAMES].sort()).toEqual(Object.keys(ICONS).sort());
+    for (const target of Object.values(ICON_ALIASES)) {
+      expect(ICONS).toHaveProperty(target);
+    }
   });
 });

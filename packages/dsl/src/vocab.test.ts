@@ -224,8 +224,10 @@ describe('fills, corners, frames, heads', () => {
 			'uml-generalization',
 			'uml-composition',
 			'uml-aggregation',
+			'open-chevron',
 		]);
 		expect(resolveHead('none')).toBe('none');
+		expect(resolveHead('open-chevron')).toBe('open-chevron');
 		expect(resolveHead('x')).toBe('cross');
 		expect(resolveHead('o')).toBe('circle');
 		expect(resolveHead('dot')).toBe('circle');
