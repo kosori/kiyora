@@ -140,6 +140,54 @@ describe('graphs that are not a clean DAG', () => {
   });
 });
 
+describe('sizing nodes per call', () => {
+  it('lays out exactly as before when sizeOf names nothing', () => {
+    const source = 'direction right\nA -> B\nA -> C\nB -> D\nC -> D\nE';
+
+    expect(
+      layoutGraph(graph(source), FRAME, { sizeOf: () => undefined })
+    ).toEqual(layout(source));
+    expect(layoutGraph(graph(source), FRAME)).toEqual(layout(source));
+  });
+
+  it('gives a sized node its own box and its rank the room it needs', () => {
+    const source = 'direction right\nA -> B\nC';
+    const result = layoutGraph(graph(source), FRAME, {
+      sizeOf: (id) => (id === 'a' ? { h: 200, w: 240 } : undefined),
+    });
+    const [a, b, c] = result.nodes;
+
+    expect(a).toMatchObject({ h: 200, w: 240 });
+    expect(b).toMatchObject({ h: LAYOUT_NODE.h, w: LAYOUT_NODE.w });
+    // B's rank starts past A's wider box and the rank gap, not the default.
+    expect(b?.x).toBe((a?.x ?? 0) + 240 + 80);
+    // C shares A's rank and stacks below A's taller box.
+    expect(c?.x).toBe(a?.x);
+    expect(c?.y).toBe((a?.y ?? 0) + 200 + 40);
+    expect(
+      result.nodes.every((box, index) =>
+        result.nodes.slice(index + 1).every((other) => !overlaps(box, other))
+      )
+    ).toBe(true);
+  });
+
+  it('keeps a reverse flow inside the frame with unequal sizes', () => {
+    const result = layoutGraph(graph('direction left\nA -> B'), FRAME, {
+      sizeOf: (id) => (id === 'a' ? { h: 180, w: 240 } : { h: 90, w: 200 }),
+    });
+
+    for (const box of result.nodes) {
+      expect(box.x).toBeGreaterThanOrEqual(FRAME.x + LAYOUT_INSET);
+      expect(box.x + box.w).toBeLessThanOrEqual(
+        FRAME.x + FRAME.w - LAYOUT_INSET
+      );
+    }
+    expect(Math.max(...result.nodes.map((one) => one.x + one.w))).toBe(
+      FRAME.x + FRAME.w - LAYOUT_INSET
+    );
+  });
+});
+
 describe('groups in the source', () => {
   it('ranks a group edge against every member of the group', () => {
     const source = 'group Web { A, B }\nWeb -> C';

@@ -2,6 +2,8 @@ import {
   type Diagnostic,
   FAMILIES,
   type GraphDiagram,
+  type MindMapBranch,
+  type MindMapDiagram,
   parse,
   type Span,
   STANDALONE_FAMILIES,
@@ -28,12 +30,6 @@ export const MERMAID_HEADERS = [
   'requirementDiagram',
   'xychart-beta',
 ] as const;
-
-/** A diagram kind the bridge does not draw yet, and the words that say so. */
-const NOT_DRAWN: Partial<Record<string, string>> = {
-  class: "Class diagrams aren't drawn yet",
-  mindmap: "Mindmap diagrams aren't drawn yet",
-};
 
 /** The first line the parser's preamble would act on: blank, comment, title and colormode lines skipped. */
 type SignificantLine = { line: number; text: string };
@@ -232,6 +228,31 @@ const SEQUENCE_UNDRAWN = [
 ] as const;
 
 /**
+ * One warning per mindmap subtree running deeper than six levels, at the
+ * branch where depth seven begins. The levels still stamp, unfolded.
+ */
+const mindmapDepthWarnings = (diagram: MindMapDiagram): Diagnostic[] => {
+  const warnings: Diagnostic[] = [];
+  const walk = (branch: MindMapBranch, depth: number): void => {
+    if (depth === 7) {
+      warnings.push({
+        code: 'attribute-ignored',
+        message: "mindmap levels beyond 6 aren't folded",
+        severity: 'warning',
+        span: branch.span,
+      });
+    }
+    for (const child of branch.children) {
+      walk(child, depth + 1);
+    }
+  };
+
+  walk(diagram.root, 0);
+
+  return warnings;
+};
+
+/**
  * A warning for every sequence line the bridge does not draw yet, one per
  * line at the span of the whole line: an activation, a note, a fragment
  * bracket or a lifecycle verb the parser reads past. Everything else on the
@@ -310,11 +331,11 @@ const undrawnWarnings = (
 /**
  * Every diagnostic a source earns, from one place: a refusal scan over the
  * first significant line, the parser's own diagnostics, a near-family
- * warning, an `attribute-ignored` warning for every parsed field the bridge
- * does not draw yet, and — for a family the bridge does not draw yet — an
- * `unsupported-family` error. A refusal short-circuits: it is the only
+ * warning, and an `attribute-ignored` warning for every parsed field the
+ * bridge does not draw yet. A refusal short-circuits: it is the only
  * diagnostic. The rest are sorted by span and deduped, so the panel and the
- * bridge never disagree about what a source says.
+ * bridge never disagree about what a source says. A mindmap deeper than six
+ * levels earns one warning per deep subtree, but still stamps.
  */
 /** Diagnostics sorted by span and deduped, so the panel and the bridge never disagree. */
 const sortDiagnostics = (diagnostics: Diagnostic[]): Diagnostic[] => {
@@ -354,17 +375,6 @@ export const diagnoseSource = (source: string): Diagnostic[] => {
   if (warning !== null) {
     merged.push(warning);
   }
-  const notDrawn = NOT_DRAWN[result.diagram.kind];
-
-  if (notDrawn !== undefined) {
-    const line = significant?.line ?? 1;
-    merged.push({
-      code: 'unsupported-family',
-      message: notDrawn,
-      severity: 'error',
-      span: lineSpan(line, significant?.text.length ?? 1),
-    });
-  }
 
   if (result.diagram.kind === 'graph') {
     merged.push(...undrawnWarnings(source, result.diagram));
@@ -372,6 +382,10 @@ export const diagnoseSource = (source: string): Diagnostic[] => {
 
   if (result.diagram.kind === 'sequence') {
     merged.push(...sequenceUndrawnWarnings(source));
+  }
+
+  if (result.diagram.kind === 'mindmap') {
+    merged.push(...mindmapDepthWarnings(result.diagram));
   }
 
   return sortDiagnostics(merged);

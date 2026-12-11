@@ -7,6 +7,7 @@ import {
   type Group,
   type Node,
   parse,
+  type Relation,
   resolveColor,
   resolveCorner,
   resolveFill,
@@ -110,6 +111,98 @@ export const edgeHeads = (
   return edge.back === true
     ? { end: 'none', start: 'arrow' }
     : { end: 'arrow', start: 'none' };
+};
+
+/**
+ * The crowfoot head a cardinality word names. The parser hands the bridge its
+ * own words — `one`, `many`, `one-or-many`, `zero-or-one` — and the source
+ * vocabulary's spellings ride along: `1`, `*`, `0..*`, `0..1`, `1..*`.
+ */
+const CROW_HEADS: Record<string, Head> = {
+  '..*': 'crow-many',
+  '*': 'crow-many',
+  '0..*': 'crow-many',
+  '0..1': 'crow-zero-or-one',
+  '1': 'crow-one',
+  '1..*': 'crow-one-or-many',
+  m: 'crow-many',
+  many: 'crow-many',
+  n: 'crow-many',
+  one: 'crow-one',
+  'one-or-many': 'crow-one-or-many',
+  'zero-or-one': 'crow-zero-or-one',
+};
+
+/** The crowfoot head a cardinality word names, or `undefined` when none does. */
+const crowHeadOf = (cardinality: string | undefined): Head | undefined => {
+  if (cardinality === undefined) {
+    return undefined;
+  }
+
+  return (
+    CROW_HEADS[cardinality.toLowerCase()] ??
+    resolveHead(cardinality) ??
+    undefined
+  );
+};
+
+/** The UML head a relation kind wears at its end, when it wears one. */
+const UML_HEADS: Record<string, Head> = {
+  aggregation: 'uml-aggregation',
+  composition: 'uml-composition',
+  generalization: 'uml-generalization',
+};
+
+/**
+ * The two heads a class relation wears, one per end. Crowfoot cards win
+ * outright — a card the vocabulary cannot name is `none`, never a fallthrough
+ * to the kind. Without cards, a generalization, composition or aggregation
+ * wears its UML head at the end, a dependency or realization an arrow there,
+ * and a bare cardinality its crowfoot at the end; a plain association wears
+ * none at either end.
+ */
+export const relationHeads = (
+  relation: Pick<Relation, 'cardinality' | 'fromCard' | 'kind' | 'toCard'>
+): { end: Head; start: Head } => {
+  if (relation.fromCard !== undefined || relation.toCard !== undefined) {
+    return {
+      end: crowHeadOf(relation.toCard) ?? 'none',
+      start: crowHeadOf(relation.fromCard) ?? 'none',
+    };
+  }
+
+  const kind = relation.kind?.toLowerCase();
+  const umlHead = kind === undefined ? undefined : UML_HEADS[kind];
+
+  if (umlHead !== undefined) {
+    return { end: umlHead, start: 'none' };
+  }
+  if (kind === 'dependency' || kind === 'realization') {
+    return { end: 'arrow', start: 'none' };
+  }
+
+  return {
+    end: crowHeadOf(relation.cardinality) ?? 'none',
+    start: 'none',
+  };
+};
+
+/**
+ * Whether a class relation draws dashed: a non-identifying relation, and a
+ * dependency or realization, draw dashed; everything else draws solid. The
+ * parser's own `dashed` flag is never read — it marks every crowfoot token
+ * dashed for carrying `--`, crowfoot included.
+ */
+export const relationDashed = (
+  relation: Pick<Relation, 'identifying' | 'kind'>
+): boolean => {
+  const kind = relation.kind?.toLowerCase();
+
+  return (
+    relation.identifying === false ||
+    kind === 'dependency' ||
+    kind === 'realization'
+  );
 };
 
 /** The route a diagram without an `arrows:` directive draws its connectors. */

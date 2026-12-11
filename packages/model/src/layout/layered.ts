@@ -1,5 +1,15 @@
 import type { GraphDiagram, Group, Node } from '@kiyora/dsl';
 import type { Bounds } from '../paint/figures';
+import {
+  type NodeSizeOf,
+  rankCrossOffsets,
+  rankCrossSize,
+  rankMainOffsets,
+  rankMainSizes,
+  resolvedSizes,
+} from './sizing';
+
+export type { NodeSize, NodeSizeOf } from './sizing';
 
 /** The four directions a layered graph can flow in. */
 export const LAYOUT_DIRECTIONS = ['right', 'down', 'left', 'up'] as const;
@@ -34,10 +44,15 @@ export type Layout = {
   nodes: NodePlacement[];
 };
 
-/** What a layout call may override: the diagram's direction and the frame's inset. */
+/**
+ * What a layout call may override: the diagram's direction, the frame's inset,
+ * and a per-node size. A node `sizeOf` leaves undefined takes the default box,
+ * so a call that names no size lays out exactly as one that never could.
+ */
 export type LayoutOptions = {
   direction?: LayoutDirection;
   inset?: number;
+  sizeOf?: NodeSizeOf;
 };
 
 /** A directed link between two node indices, after group ends were expanded. */
@@ -257,6 +272,11 @@ const unionOf = (boxes: readonly Bounds[]): Bounds | null => {
  * frame's leading inset. A cycle is one rank, a disconnected node joins the
  * first rank, and an edge that names a group is an edge from every member.
  *
+ * A node's size comes from `sizeOf` when the call names one, else the default
+ * box: a rank is as thick as its largest node along the flow, and each node
+ * takes its own cross size within its rank. With no `sizeOf` every size is
+ * the default, and the boxes are the ones this layout has always produced.
+ *
  * Pure and deterministic: the same diagram and frame produce the same boxes,
  * with nodes in source order and no measurement, clock or randomness.
  */
@@ -287,13 +307,16 @@ export const layoutGraph = (
   const ranks = ranksOf(nodes.length, links, componentsOf(nodes.length, links));
   const byRank = ranksByNode(ranks);
   const horizontal = direction === 'right' || direction === 'left';
-  const main = horizontal ? LAYOUT_NODE.w : LAYOUT_NODE.h;
-  const cross = horizontal ? LAYOUT_NODE.h : LAYOUT_NODE.w;
-
-  const crossOfRank = (rank: readonly number[]): number =>
-    rank.length * cross + (rank.length - 1) * LAYOUT_GAP;
-  const widestRank = Math.max(...byRank.map((rank) => crossOfRank(rank)));
-  const content = byRank.length * main + (byRank.length - 1) * LAYOUT_RANK_GAP;
+  const sizes = resolvedSizes(nodes, options.sizeOf, LAYOUT_NODE);
+  const mainSizes = rankMainSizes(byRank, sizes, horizontal);
+  const mainOffsets = rankMainOffsets(mainSizes, LAYOUT_RANK_GAP);
+  const crossSizes = byRank.map((rank) =>
+    rankCrossSize(rank, sizes, horizontal, LAYOUT_GAP)
+  );
+  const widestRank = Math.max(...crossSizes);
+  const content =
+    mainSizes.reduce((total, thickness) => total + thickness, 0) +
+    (byRank.length - 1) * LAYOUT_RANK_GAP;
   const crossOrigin = horizontal ? frame.y + inset : frame.x + inset;
   const leading = horizontal
     ? direction === 'right'
@@ -308,11 +331,19 @@ export const layoutGraph = (
 
   const placements = new Array<NodePlacement | undefined>(nodes.length);
   for (const [rank, rankNodes] of byRank.entries()) {
+    const thickness = mainSizes[rank] ?? 0;
+    const mainOffset = mainOffsets[rank] ?? 0;
     const rankMain =
       direction === 'left' || direction === 'up'
-        ? trailing - main - rank * (main + LAYOUT_RANK_GAP)
-        : leading + rank * (main + LAYOUT_RANK_GAP);
-    const rankCross = crossOrigin + (widestRank - crossOfRank(rankNodes)) / 2;
+        ? trailing - thickness - mainOffset
+        : leading + mainOffset;
+    const rankCross = crossOrigin + (widestRank - (crossSizes[rank] ?? 0)) / 2;
+    const crossOffsets = rankCrossOffsets(
+      rankNodes,
+      sizes,
+      horizontal,
+      LAYOUT_GAP
+    );
 
     for (const [position, index] of rankNodes.entries()) {
       const item = nodes[index];
@@ -320,12 +351,13 @@ export const layoutGraph = (
         continue;
       }
 
-      const offset = rankCross + position * (cross + LAYOUT_GAP);
+      const size = sizes[index] ?? LAYOUT_NODE;
+      const offset = rankCross + (crossOffsets[position] ?? 0);
       placements[index] = {
-        h: LAYOUT_NODE.h,
+        h: size.h,
         id: item.id,
         rank,
-        w: LAYOUT_NODE.w,
+        w: size.w,
         x: horizontal ? rankMain : offset,
         y: horizontal ? offset : rankMain,
       };

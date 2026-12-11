@@ -83,15 +83,45 @@ describe('diagnosing a source', () => {
     expect(stamps('sequenc\nA -> B')).toBe(true);
   });
 
-  it('refuses class and mindmap sources as not drawn yet, and stamps nothing', () => {
-    expect(messagesOf('class\nUsers')).toContain(
+  it('draws class and mindmap sources instead of refusing them', () => {
+    const classSource = 'class\nclass Users {\n  id int pk\n}';
+    const mindmapSource = 'mindmap\n- Root';
+
+    expect(messagesOf(classSource)).not.toContain(
       "Class diagrams aren't drawn yet"
     );
-    expect(messagesOf('mindmap\n- Root')).toContain(
+    expect(messagesOf(mindmapSource)).not.toContain(
       "Mindmap diagrams aren't drawn yet"
     );
-    expect(stamps('class\nUsers')).toBe(false);
-    expect(stamps('mindmap\n- Root')).toBe(false);
+    expect(diagnoseSource(classSource)).toEqual([]);
+    expect(diagnoseSource(mindmapSource)).toEqual([]);
+    expect(stamps(classSource)).toBe(true);
+    expect(stamps(mindmapSource)).toBe(true);
+    // The ERD header routes to the same class bridge.
+    expect(stamps('erd\nclass Users {\n  id int pk\n}')).toBe(true);
+  });
+
+  it('warns once per mindmap subtree past six levels, and the rest still stamps', () => {
+    const source = [
+      'mindmap',
+      'root Main',
+      '- A',
+      '  - B',
+      '    - C',
+      '      - D',
+      '        - E',
+      '          - F',
+      '            - G',
+    ].join('\n');
+    const diagnostics = diagnoseSource(source);
+
+    expect(diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
+      "mindmap levels beyond 6 aren't folded",
+    ]);
+    expect(diagnostics[0]?.code).toBe('attribute-ignored');
+    expect(diagnostics[0]?.severity).toBe('warning');
+    expect(diagnostics[0]?.span.start.line).toBe(9);
+    expect(stamps(source)).toBe(true);
   });
 
   it('draws a sequence source instead of refusing it', () => {
@@ -126,11 +156,11 @@ describe('diagnosing a source', () => {
     expect(stamps(source)).toBe(true);
   });
 
-  it('spans the not-drawn error at the header line, titles above it skipped', () => {
-    const [diagnostic] = diagnoseSource('title Flow\nclass\nUsers');
+  it('leaves a class source under an authored title clean', () => {
+    const source = 'title Flow\nclass\nclass Users {\n  id int pk\n}';
 
-    expect(diagnostic?.message).toBe("Class diagrams aren't drawn yet");
-    expect(diagnostic?.span.start.line).toBe(2);
+    expect(diagnoseSource(source)).toEqual([]);
+    expect(stamps(source)).toBe(true);
   });
 
   it('refuses a standalone or unsupported family with one diagnostic only', () => {

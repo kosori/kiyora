@@ -187,6 +187,8 @@ export {
   type LayoutOptions,
   layoutGraph,
   type NodePlacement,
+  type NodeSize,
+  type NodeSizeOf,
 } from './layout/layered';
 export {
   anchorPoint,

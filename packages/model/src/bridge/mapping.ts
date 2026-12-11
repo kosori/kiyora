@@ -2,7 +2,6 @@ import { type Diagnostic, parse } from '@kiyora/dsl';
 import type {
   ConnectorShape,
   FrameShape,
-  GroupShape,
   Shape,
   TextShape,
 } from '../board/schema';
@@ -12,14 +11,16 @@ import { nextId } from '../deck';
 import { LAYOUT_INSET, layoutGraph } from '../layout/layered';
 import type { Bounds } from '../paint/figures';
 import { NOTE_STYLE } from '../paint/sticky';
+import { mapClass } from './class';
 import { diagnoseSource, hasRefusal } from './diagnose';
+import { connectorBox, GROUP_INSET, stampGroups } from './groups';
 import { convertMermaid } from './mermaid';
+import { mapMindmap } from './mindmap';
 import { mapSequence } from './sequence';
 import {
   edgeHeads,
   edgeStyle,
   figureOf,
-  groupStyle,
   nodeStyle,
   routeOf,
   titleTextOf,
@@ -27,9 +28,6 @@ import {
 
 /** The gap a generated figure keeps from its frame's edges, in board units. */
 export const SOURCE_INSET = LAYOUT_INSET;
-
-/** The gap a grouped diagram keeps, so a labelled group's padded container stays inside the frame. */
-const GROUP_INSET = 48;
 
 /** How far a stamped title pushes the layout down, clearing its strip at the frame's head. */
 const TITLE_SHIFT = 40;
@@ -41,34 +39,6 @@ const TITLE_HEIGHT = 24;
 export type SourceMapping = {
   diagnostics: readonly Diagnostic[];
   shapes: readonly Shape[];
-};
-
-/** The box a connector falls back to when an end cannot be placed. */
-const fallbackBox = (frame: Bounds): Bounds => ({
-  h: 0,
-  w: 0,
-  x: frame.x,
-  y: frame.y,
-});
-
-/** The footprint of a connector between the boxes of the shapes it joins. */
-const connectorBox = (
-  from: Bounds | undefined,
-  to: Bounds | undefined,
-  frame: Bounds
-): Bounds => {
-  if (from === undefined || to === undefined) {
-    return fallbackBox(frame);
-  }
-  const x = Math.min(from.x, to.x);
-  const y = Math.min(from.y, to.y);
-
-  return {
-    h: Math.max(from.y + from.h, to.y + to.h) - y,
-    w: Math.max(from.x + from.w, to.x + to.w) - x,
-    x,
-    y,
-  };
 };
 
 /** The text shape a source stamps at its frame's head, parented to the frame itself. */
@@ -92,6 +62,29 @@ const titleShapeOf = (
   x: frame.x + LAYOUT_INSET,
   y: frame.y + 12,
 });
+
+/**
+ * A family's shapes with its title stamped last, so the title never takes an
+ * id or a place the others held first. A family that stamped nothing, or has
+ * no title to stamp, keeps exactly the shapes it made.
+ */
+const stampTitleLast = (
+  shapes: readonly Shape[],
+  title: string,
+  frame: FrameShape,
+  style: Style,
+  existing: readonly Shape[]
+): Shape[] => {
+  if (shapes.length === 0 || title === '') {
+    return [...shapes];
+  }
+  const used = new Set([
+    ...existing.map((shape) => shape.id),
+    ...shapes.map((shape) => shape.id),
+  ]);
+
+  return [...shapes, titleShapeOf(title, frame, style, used)];
+};
 
 /**
  * Maps diagram source onto the shapes a frame holds: figures at the boxes the
@@ -128,22 +121,36 @@ export const mapSource = (
     const insetTop = LAYOUT_INSET + (title === '' ? 0 : TITLE_SHIFT);
     const shapes = mapSequence(diagram, frame, style, existing, insetTop);
 
-    if (shapes.length === 0) {
-      return { diagnostics, shapes: [] };
-    }
+    return {
+      diagnostics,
+      shapes: stampTitleLast(shapes, title, frame, style, existing),
+    };
+  }
 
-    if (title === '') {
-      return { diagnostics, shapes };
-    }
-
-    const used = new Set([
-      ...existing.map((shape) => shape.id),
-      ...shapes.map((shape) => shape.id),
-    ]);
+  if (diagram.kind === 'class') {
+    const title = titleTextOf(effective, diagram);
+    const shapes = mapClass(
+      diagram,
+      frame,
+      style,
+      existing,
+      title === '' ? 0 : TITLE_SHIFT
+    );
 
     return {
       diagnostics,
-      shapes: [...shapes, titleShapeOf(title, frame, style, used)],
+      shapes: stampTitleLast(shapes, title, frame, style, existing),
+    };
+  }
+
+  if (diagram.kind === 'mindmap') {
+    const title = titleTextOf(effective, diagram);
+    const insetTop = LAYOUT_INSET + (title === '' ? 0 : TITLE_SHIFT);
+    const shapes = mapMindmap(diagram, frame, style, existing, insetTop);
+
+    return {
+      diagnostics,
+      shapes: stampTitleLast(shapes, title, frame, style, existing),
     };
   }
 
@@ -179,35 +186,13 @@ export const mapSource = (
     ])
   );
 
-  const groupEntries = diagram.groups.map((group) => ({
-    group,
-    id: nextId('group', used),
-  }));
-  const groupIds = new Map(
-    groupEntries.map((entry) => [entry.group.id, entry.id])
+  const { groups, ids: groupIds } = stampGroups(
+    diagram.groups,
+    boxes,
+    frame,
+    style,
+    used
   );
-
-  const groups: GroupShape[] = groupEntries.map(({ group, id }) => {
-    const box = boxes.get(group.id) ?? fallbackBox(frame);
-
-    return {
-      h: box.h,
-      id,
-      kind: 'group',
-      locked: false,
-      opacity: 1,
-      parentId:
-        group.parent === undefined
-          ? frame.id
-          : (groupIds.get(group.parent) ?? frame.id),
-      rotation: 0,
-      style: groupStyle(style, group),
-      ...(group.label ? { text: group.label } : {}),
-      w: box.w,
-      x: box.x,
-      y: box.y,
-    };
-  });
 
   const nodeEntries = diagram.nodes.map((node, index) => {
     const figure = figureOf(node.shape);
