@@ -232,7 +232,7 @@ describe('applying a source to a frame', () => {
 
     const frameAfter = next.shapes.find((shape) => shape.id === 'frame-1');
     expect(frameAfter?.kind === 'frame' ? frameAfter.source : null).toEqual({
-      generatedIds: [figure?.id],
+      generatedIds: [figure?.id, 'text-1'],
       stale: false,
       text: 'Box',
     });
@@ -253,7 +253,7 @@ describe('applying a source to a frame', () => {
     editor.redo();
 
     const redone = editor.getBoard();
-    expect(redone.shapes).toHaveLength(2);
+    expect(redone.shapes).toHaveLength(3);
     expect(redone.shapes[1]?.parentId).toBe('frame-1');
   });
 
@@ -266,12 +266,13 @@ describe('applying a source to a frame', () => {
     const next = editor.getBoard();
     const members = next.shapes.filter((shape) => shape.parentId === 'frame-1');
 
-    expect(members).toHaveLength(1);
+    expect(members).toHaveLength(2);
     expect(members[0]?.text).toBe('Second');
+    expect(members[1]?.text).toBe('Architecture');
     const stored = next.shapes.find((shape) => shape.id === 'frame-1');
     expect(
       stored?.kind === 'frame' ? stored.source?.generatedIds : null
-    ).toEqual([members[0]?.id]);
+    ).toEqual(members.map((shape) => shape.id));
   });
 
   it('records an empty source and clears what it generated before', () => {
@@ -305,6 +306,7 @@ describe('applying a source to a frame', () => {
     expect(frameOf(editor, 'frame-1')?.source).toMatchObject({ text: 'Box' });
     expect(frameOf(editor, 'frame-1')?.source?.generatedIds).toEqual([
       'rectangle-1',
+      'text-1',
     ]);
     expect(editor.getHistory().canUndo).toBe(canUndo);
   });
@@ -368,7 +370,7 @@ describe('the apply contract', () => {
 
     const stored = frameOf(editor, 'frame-1');
     expect(stored?.source).toMatchObject({ stale: false, text: 'Next' });
-    expect(stored?.source?.generatedIds).toEqual(['rectangle-1']);
+    expect(stored?.source?.generatedIds).toEqual(['rectangle-1', 'text-1']);
   });
 
   it('replaces exactly the generated ids, so a hand-added shape survives', () => {
@@ -401,7 +403,7 @@ describe('the frame around an applied diagram', () => {
 
     editor.applySource('frame-1', 'Box');
 
-    expect(sizeOf(editor)).toEqual({ h: 148, w: 208 });
+    expect(sizeOf(editor)).toEqual({ h: 188, w: 208 });
   });
 
   it('never shrinks, even when the next source stamps nothing', () => {
@@ -410,6 +412,6 @@ describe('the frame around an applied diagram', () => {
     editor.applySource('frame-1', 'Box');
     editor.applySource('frame-1', '');
 
-    expect(sizeOf(editor)).toEqual({ h: 148, w: 208 });
+    expect(sizeOf(editor)).toEqual({ h: 188, w: 208 });
   });
 });

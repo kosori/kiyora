@@ -1,5 +1,6 @@
 import {
   type Color,
+  type Diagram,
   type Edge,
   type Fill,
   type GraphDiagram,
@@ -116,3 +117,70 @@ export const SOURCE_ROUTE: Route = 'straight';
 /** The route a diagram asks for, or the default when it asks for none. */
 export const routeOf = (diagram: Pick<GraphDiagram, 'arrows'>): Route =>
   diagram.arrows ?? SOURCE_ROUTE;
+
+/** The stamp a header word earns, lowercased; an unrecognised word is none of them. */
+const HEADER_TITLES: Record<string, string> = {
+  architecture: 'Architecture',
+  bpmn: 'BPMN diagram',
+  class: 'Class diagram',
+  erd: 'ERD',
+  flow: 'Flowchart',
+  flowchart: 'Flowchart',
+  fsm: 'State machine',
+  graph: 'Architecture',
+  mindmap: 'Mindmap',
+  org: 'Org chart',
+  orgchart: 'Org chart',
+  sequence: 'Sequence diagram',
+  state: 'State machine',
+  statemachine: 'State machine',
+  uml: 'Class diagram',
+};
+
+/** Strip a trailing `//` comment the naive way, as the diagnose scan does. */
+const stripNaiveComment = (raw: string): string => {
+  const cut = raw.indexOf('//');
+
+  return cut === -1 ? raw : raw.slice(0, cut);
+};
+
+/** The first significant line of `source`: blanks, comments, title and colormode lines skipped. */
+const firstHeaderLine = (source: string): string | null => {
+  for (const raw of source.split('\n')) {
+    const text = stripNaiveComment(raw).trim();
+    if (!text || /^(title\b|colormode\b)/i.test(text)) {
+      continue;
+    }
+
+    return text;
+  }
+
+  return null;
+};
+
+/**
+ * The title a source stamps inside its frame: the authored title trimmed when
+ * it has one, else the stamp its header word names, else `Architecture` for a
+ * source with no header word. An empty source stamps nothing, so clearing a
+ * frame stays clearing it, and a mindmap whose title merely repeats its root
+ * stamps nothing it would only say twice.
+ */
+export const titleTextOf = (source: string, diagram: Diagram): string => {
+  if (diagram.kind === 'mindmap' && diagram.title === diagram.root.label) {
+    return '';
+  }
+  const authored = diagram.title.trim();
+  if (authored) {
+    return authored;
+  }
+  if (!source.trim()) {
+    return '';
+  }
+  const header = firstHeaderLine(source);
+  if (header === null) {
+    return '';
+  }
+  const word = header.toLowerCase().split(/\s+/)[0] ?? '';
+
+  return HEADER_TITLES[word] ?? 'Architecture';
+};

@@ -4,6 +4,7 @@ import type {
   FrameShape,
   GroupShape,
   Shape,
+  TextShape,
 } from '../board/schema';
 import type { Style } from '../board/shape-base';
 
@@ -19,10 +20,20 @@ import {
   groupStyle,
   nodeStyle,
   routeOf,
+  titleTextOf,
 } from './vocabulary';
 
 /** The gap a generated figure keeps from its frame's edges, in board units. */
 export const SOURCE_INSET = LAYOUT_INSET;
+
+/** The gap a grouped diagram keeps, so a labelled group's padded container stays inside the frame. */
+const GROUP_INSET = 48;
+
+/** How far a stamped title pushes the layout down, clearing its strip at the frame's head. */
+const TITLE_SHIFT = 40;
+
+/** The height of the title stamp inside its frame's head strip. */
+const TITLE_HEIGHT = 24;
 
 /** What a Source produced: the shapes to stamp, and what the parser noticed. */
 export type SourceMapping = {
@@ -58,11 +69,36 @@ const connectorBox = (
   };
 };
 
+/** The text shape a source stamps at its frame's head, parented to the frame itself. */
+const titleShapeOf = (
+  title: string,
+  frame: FrameShape,
+  style: Style,
+  used: Set<string>
+): TextShape => ({
+  h: TITLE_HEIGHT,
+  id: nextId('text', used),
+  kind: 'text',
+  locked: false,
+  opacity: 1,
+  parentId: frame.id,
+  rotation: 0,
+  style,
+  text: title,
+  textStyle: { align: 'left', size: 16, valign: 'top' },
+  w: frame.w - LAYOUT_INSET * 2,
+  x: frame.x + LAYOUT_INSET,
+  y: frame.y + 12,
+});
+
 /**
  * Maps diagram source onto the shapes a frame holds: figures at the boxes the
- * layered layout gives them, a Group around each source group, and a Connector
- * bound to the shapes each edge joins. The AST is read and thrown away — only
- * the shapes it produced and its diagnostics leave here.
+ * layered layout gives them, a Group around each source group carrying its
+ * label, a Connector bound to the shapes each edge joins, and — last, so it
+ * never takes an id or a place the others held first — the title stamped in
+ * the strip at the frame's head, with the layout shifted down to clear it.
+ * The AST is read and thrown away — only the shapes it produced and its
+ * diagnostics leave here.
  *
  * A label is carried as its source text, never pre-wrapped: the paint walker
  * measures it with the same injected measurer a drawn label uses.
@@ -83,18 +119,37 @@ export const mapSource = (
     return { diagnostics, shapes: [] };
   }
 
-  if (diagram.kind !== 'graph' || diagram.nodes.length === 0) {
+  if (diagram.kind !== 'graph') {
     return { diagnostics, shapes: [] };
   }
 
-  const layout = layoutGraph(diagram, frame);
+  const title = titleTextOf(source, diagram);
+  const used = new Set(existing.map((shape) => shape.id));
+
+  if (diagram.nodes.length === 0) {
+    return diagram.title.trim() === '' || title === ''
+      ? { diagnostics, shapes: [] }
+      : { diagnostics, shapes: [titleShapeOf(title, frame, style, used)] };
+  }
+
+  const layout = layoutGraph(diagram, frame, {
+    inset: diagram.groups.length > 0 ? GROUP_INSET : LAYOUT_INSET,
+  });
+  const shift = title === '' ? 0 : TITLE_SHIFT;
+  const placedGroups = layout.groups.map((placement) => ({
+    ...placement,
+    y: placement.y + shift,
+  }));
+  const placedNodes = layout.nodes.map((placement) => ({
+    ...placement,
+    y: placement.y + shift,
+  }));
   const boxes = new Map<string, Bounds>(
-    [...layout.groups, ...layout.nodes].map((placement) => [
+    [...placedGroups, ...placedNodes].map((placement) => [
       placement.id,
       placement,
     ])
   );
-  const used = new Set(existing.map((shape) => shape.id));
 
   const groupEntries = diagram.groups.map((group) => ({
     group,
@@ -119,6 +174,7 @@ export const mapSource = (
           : (groupIds.get(group.parent) ?? frame.id),
       rotation: 0,
       style: groupStyle(style, group),
+      ...(group.label ? { text: group.label } : {}),
       w: box.w,
       x: box.x,
       y: box.y,
@@ -132,7 +188,7 @@ export const mapSource = (
       used
     );
 
-    return { figure, id, node, placement: layout.nodes[index] };
+    return { figure, id, node, placement: placedNodes[index] };
   });
   const nodeIds = new Map(
     nodeEntries.map((entry) => [entry.node.id, entry.id])
@@ -201,5 +257,13 @@ export const mapSource = (
     ];
   });
 
-  return { diagnostics, shapes: [...groups, ...nodes, ...connectors] };
+  return {
+    diagnostics,
+    shapes: [
+      ...groups,
+      ...nodes,
+      ...connectors,
+      ...(title === '' ? [] : [titleShapeOf(title, frame, style, used)]),
+    ],
+  };
 };

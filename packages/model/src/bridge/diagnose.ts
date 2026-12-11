@@ -1,7 +1,9 @@
 import {
   type Diagnostic,
   FAMILIES,
+  type GraphDiagram,
   parse,
+  type Span,
   STANDALONE_FAMILIES,
   UNSUPPORTED_GRAPH_FAMILIES,
 } from '@kiyora/dsl';
@@ -184,10 +186,107 @@ const sameDiagnostic = (a: Diagnostic, b: Diagnostic): boolean =>
   a.span.end.line === b.span.end.line &&
   a.span.end.column === b.span.end.column;
 
+/** The span of the first line naming `keyword`, or the source's first line when none does. */
+const diagramFieldSpan = (source: string, keyword: string): Span => {
+  const lines = source.split('\n');
+  const index = lines.findIndex((line) =>
+    line.toLowerCase().includes(keyword.toLowerCase())
+  );
+
+  return index === -1
+    ? lineSpan(1, 1)
+    : lineSpan(index + 1, (lines[index] ?? '').trim().length);
+};
+
+/** One warning that a field was read by the parser and is not drawn yet. */
+const undrawnWarning = (field: string, span: Span): Diagnostic => ({
+  code: 'attribute-ignored',
+  message: `${field} isn't drawn yet`,
+  severity: 'warning',
+  span,
+});
+
+/** The node fields the bridge reads and does not draw. */
+const NODE_UNDRAWN = [
+  'icon',
+  'labelColor',
+  'link',
+  'shadow',
+  'score',
+  'value',
+  'width',
+] as const;
+
+/** The group fields the bridge reads and does not draw. */
+const GROUP_UNDRAWN = ['icon', 'frame'] as const;
+
+/** The edge fields the bridge reads and does not draw. */
+const EDGE_UNDRAWN = [
+  'flow',
+  'icon',
+  'link',
+  'score',
+  'value',
+  'width',
+] as const;
+
+/**
+ * A warning for every field of a graph the parser carried and the bridge does
+ * not draw, one per field at the span of the element that bears it — the
+ * diagram's own fields at the line that names them. Drawn fields earn
+ * nothing: the title, a group's label, and everything the mapping stamps.
+ */
+const undrawnWarnings = (
+  source: string,
+  diagram: GraphDiagram
+): Diagnostic[] => {
+  const warnings: Diagnostic[] = [];
+  const diagramField = (field: string, present: boolean): void => {
+    if (present) {
+      warnings.push(undrawnWarning(field, diagramFieldSpan(source, field)));
+    }
+  };
+
+  diagramField('icons', diagram.icons !== undefined);
+  diagramField('legend', diagram.legend !== undefined);
+  diagramField('kanban', diagram.kanban === true);
+  diagramField('swimlanes', diagram.swimlanes === true);
+  // TODO(orgchart slice): drop the orgchart-variant warning when its layout lands.
+  if (diagram.variant === 'orgchart') {
+    warnings.push(
+      undrawnWarning('orgchart variant', diagramFieldSpan(source, 'orgchart'))
+    );
+  }
+  for (const node of diagram.nodes) {
+    for (const field of NODE_UNDRAWN) {
+      if (node[field] !== undefined) {
+        warnings.push(undrawnWarning(field, node.span));
+      }
+    }
+  }
+  for (const group of diagram.groups) {
+    for (const field of GROUP_UNDRAWN) {
+      if (group[field] !== undefined) {
+        warnings.push(undrawnWarning(field, group.span));
+      }
+    }
+  }
+  for (const edge of diagram.edges) {
+    for (const field of EDGE_UNDRAWN) {
+      if (edge[field] !== undefined) {
+        warnings.push(undrawnWarning(field, edge.span));
+      }
+    }
+  }
+
+  return warnings;
+};
+
 /**
  * Every diagnostic a source earns, from one place: a refusal scan over the
  * first significant line, the parser's own diagnostics, a near-family
- * warning, and — for a family the bridge does not draw yet — an
+ * warning, an `attribute-ignored` warning for every parsed field the bridge
+ * does not draw yet, and — for a family the bridge does not draw yet — an
  * `unsupported-family` error. A refusal short-circuits: it is the only
  * diagnostic. The rest are sorted by span and deduped, so the panel and the
  * bridge never disagree about what a source says.
@@ -217,6 +316,10 @@ export const diagnoseSource = (source: string): Diagnostic[] => {
       severity: 'error',
       span: lineSpan(line, significant?.text.length ?? 1),
     });
+  }
+
+  if (result.diagram.kind === 'graph') {
+    merged.push(...undrawnWarnings(source, result.diagram));
   }
 
   merged.sort(

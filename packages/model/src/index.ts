@@ -216,6 +216,14 @@ export {
   boundsOfShapes,
   shapeBounds,
 } from './paint/figures';
+export {
+  GROUP_LABEL_STRIP,
+  GROUP_PAD,
+  GROUP_TOP_PAD,
+  isLabelledGroup,
+  paddedBounds,
+} from './paint/group-box';
+export { paintGroupContainer } from './paint/group-container';
 export type { PaintImage } from './paint/image';
 export {
   type Paint,

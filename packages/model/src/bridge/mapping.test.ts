@@ -7,6 +7,7 @@ import {
   type Measurer,
   mapSource,
   type Paint,
+  paddedBounds,
   paintBoard,
   paintShape,
   parseBoard,
@@ -117,10 +118,15 @@ describe('mapping a source onto a frame', () => {
   it('turns one node into one figure inside the frame', () => {
     const result = mapSource('Box', frame(), style, board().shapes);
 
-    expect(result.shapes).toHaveLength(1);
+    expect(result.shapes).toHaveLength(2);
     const [figure] = result.shapes;
 
     expect(figure?.kind).toBe('rectangle');
+    expect(result.shapes[1]).toMatchObject({
+      kind: 'text',
+      parentId: 'frame-1',
+      text: 'Architecture',
+    });
     expect(figure?.parentId).toBe('frame-1');
     expect(figure?.text).toBe('Box');
     expect(figure?.x).toBeGreaterThan(100);
@@ -155,7 +161,9 @@ describe('mapping a source onto a frame', () => {
       style,
       board().shapes
     );
-    const figures = result.shapes.filter((shape) => shape.kind !== 'connector');
+    const figures = result.shapes.filter(
+      (shape) => shape.kind !== 'connector' && shape.kind !== 'text'
+    );
     const [a, b, c] = figures;
 
     expect(figures.map((shape) => shape.text)).toEqual(['A', 'B', 'C']);
@@ -285,7 +293,12 @@ describe('mapping a source onto a frame', () => {
 
     expect(members.map((shape) => shape.text).sort()).toEqual(['A', 'B']);
     expect(group.parentId).toBe('frame-1');
-    expect(shapeBounds(group, shapes)).toEqual(boundsOfShapes(members));
+    expect(group.text).toBe('Web');
+    const raw = boundsOfShapes(members);
+    if (raw === null) {
+      throw new Error('the members bound nothing');
+    }
+    expect(shapeBounds(group, shapes)).toEqual(paddedBounds(raw));
   });
 
   it('nests a source group inside the group that holds it', () => {
@@ -458,7 +471,57 @@ describe('mapping a source onto a frame', () => {
     const painted = paintBoard(built, { measure: fake, theme: 'light' });
 
     expect(paintedWords(painted)).toEqual(
-      expect.arrayContaining(['A', 'B', 'C', 'flows'])
+      expect.arrayContaining(['A', 'B', 'C', 'flows', 'Web', 'Architecture'])
     );
+  });
+
+  it('stamps the authored title last, in the strip at the frame head', () => {
+    const { shapes } = mapSource(
+      'title Request pipeline\nA -> B',
+      frame(),
+      style,
+      board().shapes
+    );
+    const title = shapes.at(-1);
+    const painted = paintBoard(board([...shapes]), {
+      measure: fake,
+      theme: 'light',
+    });
+
+    expect(title).toMatchObject({
+      kind: 'text',
+      parentId: 'frame-1',
+      text: 'Request pipeline',
+      textStyle: { align: 'left', size: 16, valign: 'top' },
+      x: 124,
+      y: 112,
+    });
+    expect(named(shapes, 'A').y).toBe(164);
+    expect(paintedWords(painted)).toContain('Request pipeline');
+  });
+
+  it('stamps the header word when the source authors no title', () => {
+    const flowchart = mapSource(
+      'flowchart\nA -> B',
+      frame(),
+      style,
+      board().shapes
+    ).shapes;
+    const untitled = mapSource('A -> B', frame(), style, board().shapes).shapes;
+    const painted = paintBoard(board([...flowchart]), {
+      measure: fake,
+      theme: 'light',
+    });
+
+    expect(flowchart.at(-1)?.text).toBe('Flowchart');
+    expect(untitled.at(-1)?.text).toBe('Architecture');
+    expect(paintedWords(painted)).toContain('Flowchart');
+  });
+
+  it('stamps a title-only source with the title alone', () => {
+    const { shapes } = mapSource('title Solo', frame(), style, board().shapes);
+
+    expect(shapes).toHaveLength(1);
+    expect(shapes[0]).toMatchObject({ kind: 'text', text: 'Solo' });
   });
 });

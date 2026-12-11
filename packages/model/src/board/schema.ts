@@ -193,7 +193,8 @@ export type StickyShape = z.infer<typeof stickySchema>;
 
 /**
  * A group: a shape that holds other shapes so they move together. It paints no
- * ink of its own, and its box is derived from its members rather than read from
+ * ink of its own unless it carries a label — a labelled source group paints its
+ * container — and its box is derived from its members rather than read from
  * the base box the schema requires. That stored box is a documented stand-in:
  * the app writes zeros when the group is made and never reads or rewrites it,
  * so a drag can never leave a stale box behind.

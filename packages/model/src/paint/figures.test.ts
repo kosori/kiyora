@@ -177,6 +177,17 @@ describe('the figure vocabulary', () => {
       expect(Math.max(extent.w / 120, extent.h / 80)).toBeGreaterThan(0.5);
     }
   );
+
+  it('draws the queue rim as a stroke-only arc inside its left edge', () => {
+    const paint = paintShape(figure('queue'), { theme: 'light' });
+
+    expect(paint.paths[1]).toEqual({
+      d: 'M 60 0 C 38.4 0 21.6 17.6 21.6 40 C 21.6 62.4 38.4 80 60 80',
+      fill: 'none',
+      stroke: '#1e1e1e',
+      strokeWidth: 2,
+    });
+  });
 });
 
 describe("a group's bounds", () => {
@@ -224,6 +235,83 @@ describe("a group's bounds", () => {
 
   it('has no extent while it holds nothing, and never reads its stand-in box', () => {
     const empty = group({ h: 24, w: 32, x: 16, y: 8 });
+
+    expect(shapeBounds(empty, [empty])).toEqual({ h: 0, w: 0, x: 0, y: 0 });
+  });
+
+  it('pads a labelled group for the container it paints', () => {
+    const labelled = group({ text: 'Web' });
+    const member = rectangle({
+      id: 'member-1',
+      parentId: 'group-1',
+      x: 20,
+      y: 30,
+    });
+
+    expect(shapeBounds(labelled, [labelled, member])).toEqual({
+      h: 136,
+      w: 152,
+      x: 4,
+      y: -10,
+    });
+  });
+
+  it('keeps an unlabelled outer group raw around a labelled inner one', () => {
+    const outer = group({ h: 1, w: 1, x: 999, y: 999 });
+    const inner = group({
+      h: 1,
+      id: 'group-2',
+      parentId: 'group-1',
+      text: 'Inner',
+      w: 1,
+      x: 999,
+      y: 999,
+    });
+    const member = rectangle({
+      id: 'member-1',
+      parentId: 'group-2',
+      x: 40,
+      y: 50,
+    });
+
+    expect(shapeBounds(outer, [outer, inner, member])).toEqual({
+      h: 80,
+      w: 120,
+      x: 40,
+      y: 50,
+    });
+    expect(shapeBounds(inner, [outer, inner, member])).toEqual({
+      h: 136,
+      w: 152,
+      x: 24,
+      y: 10,
+    });
+  });
+
+  it('nests a labelled container inside another labelled container', () => {
+    const outer = group({ text: 'Outer' });
+    const inner = group({
+      id: 'group-2',
+      parentId: 'group-1',
+      text: 'Inner',
+    });
+    const member = rectangle({
+      id: 'member-1',
+      parentId: 'group-2',
+      x: 40,
+      y: 50,
+    });
+
+    expect(shapeBounds(outer, [outer, inner, member])).toEqual({
+      h: 192,
+      w: 184,
+      x: 8,
+      y: -30,
+    });
+  });
+
+  it('has no extent while a labelled group holds nothing', () => {
+    const empty = group({ text: 'Empty' });
 
     expect(shapeBounds(empty, [empty])).toEqual({ h: 0, w: 0, x: 0, y: 0 });
   });

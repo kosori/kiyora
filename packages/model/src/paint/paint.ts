@@ -30,6 +30,8 @@ import {
   type FrameChromePath,
   type FrameChromeRole,
 } from './frame-geometry';
+import { isLabelledGroup } from './group-box';
+import { paintGroupContainer } from './group-container';
 import { type PaintImage, paintImage } from './image';
 import { highlightersFirst, paintInk } from './ink';
 import { FOREGROUND, paintColour, type Theme } from './palette';
@@ -198,9 +200,11 @@ const paintFrame = (shape: FrameShape, context: PaintContext): Paint => {
 };
 
 /**
- * Paints one group: nothing. Its ink belongs to its members, and they paint
- * through the nesting the walker builds; a group that drew its own box would
- * put a line on the canvas nobody authored.
+ * Paints one group on its own: nothing. Its ink belongs to its members, and
+ * they paint through the nesting the walker builds; a labelled group paints
+ * its container through `paintBoard`, which alone knows the board the
+ * container derives from, so `paintShape` never draws it — nor its label
+ * centred, which the container already draws in its strip.
  */
 const paintGroup = (): Paint => ({ children: [], paths: [] });
 
@@ -327,7 +331,7 @@ export const paintShape = (shape: Shape, context: PaintContext): Paint => {
                     : shape.kind === 'chart'
                       ? paintChart(shape, context)
                       : paintFigure(shape, context);
-  const text = labelOf(shape, context);
+  const text = isLabelledGroup(shape) ? [] : labelOf(shape, context);
 
   return {
     ...figure,
@@ -355,7 +359,9 @@ export const paintBoard = (board: Board, context: PaintContext): Paint => {
     const node =
       shape.kind === 'connector'
         ? paintConnector(shape, board.shapes, context)
-        : paintShape(shape, context);
+        : shape.kind === 'group' && isLabelledGroup(shape)
+          ? paintGroupContainer(shape, board.shapes, context)
+          : paintShape(shape, context);
     node.shapeId = shape.id;
     nodes.set(shape.id, node);
 

@@ -97,7 +97,7 @@ test('a source applies to the selected frame as one undo, and survives a reload'
 
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 136 124 L 272 124 C 278.627 124 284 129.373 284 136 L 284 212 C 284 218.627 278.627 224 272 224 L 136 224 C 129.373 224 124 218.627 124 212 L 124 136 C 124 129.373 129.373 124 136 124'
+    'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 252 C 284 258.627 278.627 264 272 264 L 136 264 C 129.373 264 124 258.627 124 252 L 124 176 C 124 169.373 129.373 164 136 164'
   );
   await expect(clean(page, 'rectangle-1')).toHaveAttribute('fill', 'none');
 
@@ -112,7 +112,7 @@ test('a source applies to the selected frame as one undo, and survives a reload'
   await page.getByTestId('redo').click();
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 136 124 L 272 124 C 278.627 124 284 129.373 284 136 L 284 212 C 284 218.627 278.627 224 272 224 L 136 224 C 129.373 224 124 218.627 124 212 L 124 136 C 124 129.373 129.373 124 136 124'
+    'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 252 C 284 258.627 278.627 264 272 264 L 136 264 C 129.373 264 124 258.627 124 252 L 124 176 C 124 169.373 129.373 164 136 164'
   );
 
   await expect(page.getByTestId('save-status')).toHaveAttribute(
@@ -130,7 +130,7 @@ test('a source applies to the selected frame as one undo, and survives a reload'
   await expect(source(page)).toHaveValue('Box [rectangle]');
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 136 124 L 272 124 C 278.627 124 284 129.373 284 136 L 284 212 C 284 218.627 278.627 224 272 224 L 136 224 C 129.373 224 124 218.627 124 212 L 124 136 C 124 129.373 129.373 124 136 124'
+    'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 252 C 284 258.627 278.627 264 272 264 L 136 264 C 129.373 264 124 258.627 124 252 L 124 176 C 124 169.373 129.373 164 136 164'
   );
 });
 
@@ -152,7 +152,7 @@ test('the generated figure is a member of the frame, so moving the frame carries
 
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 180 128 L 316 128 C 322.627 128 328 133.373 328 140 L 328 216 C 328 222.627 322.627 228 316 228 L 180 228 C 173.373 228 168 222.627 168 216 L 168 140 C 168 133.373 173.373 128 180 128'
+    'M 180 168 L 316 168 C 322.627 168 328 173.373 328 180 L 328 256 C 328 262.627 322.627 268 316 268 L 180 268 C 173.373 268 168 262.627 168 256 L 168 180 C 168 173.373 173.373 168 180 168'
   );
 });
 
@@ -233,7 +233,7 @@ test('an error leaves the lines after it parsed and painted', async ({
   );
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 136 124 L 272 124 C 278.627 124 284 129.373 284 136 L 284 212 C 284 218.627 278.627 224 272 224 L 136 224 C 129.373 224 124 218.627 124 212 L 124 136 C 124 129.373 129.373 124 136 124'
+    'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 252 C 284 258.627 278.627 264 272 264 L 136 264 C 129.373 264 124 258.627 124 252 L 124 176 C 124 169.373 129.373 164 136 164'
   );
 });
 
@@ -248,7 +248,7 @@ test('an unsupported family stamps nothing, leaves the frame paint, and is one d
   await source(page).fill('Box [rectangle]');
   await source(page).press('Control+Enter');
   const stamped =
-    'M 136 124 L 272 124 C 278.627 124 284 129.373 284 136 L 284 212 C 284 218.627 278.627 224 272 224 L 136 224 C 129.373 224 124 218.627 124 212 L 124 136 C 124 129.373 129.373 124 136 124';
+    'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 252 C 284 258.627 278.627 264 272 264 L 136 264 C 129.373 264 124 258.627 124 252 L 124 176 C 124 169.373 129.373 164 136 164';
   await expect(clean(page, 'rectangle-1')).toHaveAttribute('d', stamped);
 
   await source(page).fill('wireframe\nOther [rectangle]');
@@ -304,7 +304,7 @@ test('typing makes the source pending, and applying clears it', async ({
   await expect(page.getByTestId('code-pending')).toBeHidden();
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 136 124 L 272 124 C 278.627 124 284 129.373 284 136 L 284 212 C 284 218.627 278.627 224 272 224 L 136 224 C 129.373 224 124 218.627 124 212 L 124 136 C 124 129.373 129.373 124 136 124'
+    'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 252 C 284 258.627 278.627 264 272 264 L 136 264 C 129.373 264 124 258.627 124 252 L 124 176 C 124 169.373 129.373 164 136 164'
   );
 });
 
@@ -324,11 +324,11 @@ test('moving a generated shape makes the frame stale, and applying asks', async 
 
   // Drag the generated figure 20 units to the right. It lands on the starter
   // rectangle's edges, which the guides hold instead of the grid.
-  await drag(page, { x: 180, y: 160 }, { x: 200, y: 160 });
+  await drag(page, { x: 180, y: 200 }, { x: 200, y: 200 });
 
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 152 120 L 288 120 C 294.627 120 300 125.373 300 132 L 300 208 C 300 214.627 294.627 220 288 220 L 152 220 C 145.373 220 140 214.627 140 208 L 140 132 C 140 125.373 145.373 120 152 120'
+    'M 152 170 L 288 170 C 294.627 170 300 175.373 300 182 L 300 258 C 300 264.627 294.627 270 288 270 L 152 270 C 145.373 270 140 264.627 140 258 L 140 182 C 140 175.373 145.373 170 152 170'
   );
 
   // The panel follows the generated shape back to its frame.
@@ -352,7 +352,7 @@ test('moving a generated shape makes the frame stale, and applying asks', async 
   await expect(source(page)).toHaveValue('Next');
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 152 120 L 288 120 C 294.627 120 300 125.373 300 132 L 300 208 C 300 214.627 294.627 220 288 220 L 152 220 C 145.373 220 140 214.627 140 208 L 140 132 C 140 125.373 145.373 120 152 120'
+    'M 152 170 L 288 170 C 294.627 170 300 175.373 300 182 L 300 258 C 300 264.627 294.627 270 288 270 L 152 270 C 145.373 270 140 264.627 140 258 L 140 182 C 140 175.373 145.373 170 152 170'
   );
 
   // Confirming replaces exactly the generated shapes and clears both flags.
@@ -361,7 +361,7 @@ test('moving a generated shape makes the frame stale, and applying asks', async 
   await expect(page.getByTestId('code-confirm')).toBeHidden();
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 136 124 L 272 124 C 278.627 124 284 129.373 284 136 L 284 212 C 284 218.627 278.627 224 272 224 L 136 224 C 129.373 224 124 218.627 124 212 L 124 136 C 124 129.373 129.373 124 136 124'
+    'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 252 C 284 258.627 278.627 264 272 264 L 136 264 C 129.373 264 124 258.627 124 252 L 124 176 C 124 169.373 129.373 164 136 164'
   );
   await expect(page.getByTestId('code-stale')).toBeHidden();
   await expect(page.getByTestId('code-pending')).toBeHidden();
@@ -396,7 +396,7 @@ test('a hand-added shape inside the frame survives an apply', async ({
   );
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 136 124 L 272 124 C 278.627 124 284 129.373 284 136 L 284 212 C 284 218.627 278.627 224 272 224 L 136 224 C 129.373 224 124 218.627 124 212 L 124 136 C 124 129.373 129.373 124 136 124'
+    'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 252 C 284 258.627 278.627 264 272 264 L 136 264 C 129.373 264 124 258.627 124 252 L 124 176 C 124 169.373 129.373 164 136 164'
   );
 });
 
@@ -418,7 +418,7 @@ test('the frame grows to hold the diagram and never shrinks', async ({
 
   await expect(clean(page, 'frame-1')).toHaveAttribute(
     'd',
-    'M 100 100 L 308 100 L 308 248 L 100 248 Z'
+    'M 100 100 L 308 100 L 308 288 L 100 288 Z'
   );
 
   await source(page).fill('');
@@ -426,6 +426,6 @@ test('the frame grows to hold the diagram and never shrinks', async ({
 
   await expect(clean(page, 'frame-1')).toHaveAttribute(
     'd',
-    'M 100 100 L 308 100 L 308 248 L 100 248 Z'
+    'M 100 100 L 308 100 L 308 288 L 100 288 Z'
   );
 });

@@ -51,7 +51,7 @@ A shape that holds other shapes and can be presented as a slide. Carries a varia
 _Avoid_: Container, artboard, section
 
 **Group**:
-A shape that holds other shapes so they move together. Its box is derived from its children.
+A shape that holds other shapes so they move together. Its box is derived from its children. A labelled source group paints its container and label strip, and its box is padded for them.
 _Avoid_: Container, folder, cluster
 
 **Sticky**:

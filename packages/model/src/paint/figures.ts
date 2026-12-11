@@ -2,6 +2,7 @@ import type { Board, Shape } from '../board/schema';
 import { formatNumber } from '../format';
 import { inkMargin } from '../ink/ink';
 import { connectorBounds } from './connector-route';
+import { isLabelledGroup, paddedBounds } from './group-box';
 import { type Point, turn } from './turn';
 
 /** An axis-aligned box in board coordinates. */
@@ -74,49 +75,95 @@ const unionOf = (boxes: readonly Bounds[]): Bounds | null => {
 const EMPTY_BOUNDS: Bounds = { h: 0, w: 0, x: 0, y: 0 };
 
 /**
- * The box a group paints into: everything it holds, derived from its members
- * and never read from the copy stored on the group. Nesting is walked flat, so
- * a group inside a group contributes what it holds; the ids already seen are
- * skipped, so a cycle a hand-edited file could name is cut rather than followed
- * forever. A group that holds nothing derives nothing, whether it sits at the
- * top level or inside another group.
+ * The raw box a group holds: the union of everything its members occupy,
+ * nested groups contributing what they hold however they are labelled. The
+ * ids already seen are skipped, so a cycle a hand-edited file could name is
+ * cut rather than followed forever. A group that holds nothing has no box.
  */
-const groupBounds = (group: Shape, shapes: readonly Shape[]): Bounds | null => {
-  const seen = new Set<string>([group.id]);
+const rawGroupBounds = (
+  group: Shape,
+  shapes: readonly Shape[],
+  seen: Set<string>
+): Bounds | null => {
   const boxes: Bounds[] = [];
-  let parents = new Set<string>([group.id]);
 
-  while (parents.size > 0) {
-    const next = new Set<string>();
-    for (const shape of shapes) {
-      if (
-        shape.parentId === null ||
-        !parents.has(shape.parentId) ||
-        seen.has(shape.id)
-      ) {
-        continue;
-      }
-      seen.add(shape.id);
-      if (shape.kind === 'group') {
-        next.add(shape.id);
-      } else if (shape.kind === 'connector') {
-        // A member connector's route may resolve against this very group, so
-        // measure its authored footprint rather than deriving through the box.
-        boxes.push(boundsOf(shape));
-      } else {
-        boxes.push(shapeBounds(shape, shapes));
-      }
+  for (const shape of shapes) {
+    if (shape.parentId !== group.id || seen.has(shape.id)) {
+      continue;
     }
-    parents = next;
+    seen.add(shape.id);
+    if (shape.kind === 'group') {
+      const box = rawGroupBounds(shape, shapes, seen);
+      if (box !== null) {
+        boxes.push(box);
+      }
+    } else if (shape.kind === 'connector') {
+      // A member connector's route may resolve against this very group, so
+      // measure its authored footprint rather than deriving through the box.
+      boxes.push(boundsOf(shape));
+    } else {
+      boxes.push(shapeBounds(shape, shapes));
+    }
   }
 
   return unionOf(boxes);
 };
 
 /**
+ * The padded box a labelled group paints into: its members' union grown by
+ * the container's pad, a labelled child contributing its own padded box so
+ * the containers nest instead of collapsing onto the same line.
+ */
+const labelledGroupBounds = (
+  group: Shape,
+  shapes: readonly Shape[],
+  seen: Set<string>
+): Bounds | null => {
+  const boxes: Bounds[] = [];
+
+  for (const shape of shapes) {
+    if (shape.parentId !== group.id || seen.has(shape.id)) {
+      continue;
+    }
+    seen.add(shape.id);
+    if (shape.kind === 'group') {
+      const box = isLabelledGroup(shape)
+        ? labelledGroupBounds(shape, shapes, seen)
+        : rawGroupBounds(shape, shapes, seen);
+      if (box !== null) {
+        boxes.push(box);
+      }
+    } else if (shape.kind === 'connector') {
+      boxes.push(boundsOf(shape));
+    } else {
+      boxes.push(shapeBounds(shape, shapes));
+    }
+  }
+  const raw = unionOf(boxes);
+
+  return raw === null ? null : paddedBounds(raw);
+};
+
+/**
+ * The box a group paints into: everything it holds, derived from its members
+ * and never read from the copy stored on the group. An unlabelled group is
+ * exactly that union; a labelled one is padded for its container. A group
+ * that holds nothing derives nothing, whether it sits at the top level or
+ * inside another group.
+ */
+const groupBounds = (group: Shape, shapes: readonly Shape[]): Bounds | null => {
+  const seen = new Set<string>([group.id]);
+
+  return isLabelledGroup(group)
+    ? labelledGroupBounds(group, shapes, seen)
+    : rawGroupBounds(group, shapes, seen);
+};
+
+/**
  * The box a shape paints into against the board it is drawn with. A connector's
  * box is derived from the ends it resolves — the stored one is only its
- * fallback footprint — and a group's from its members, so selection and the
+ * fallback footprint — and a group's from its members, a labelled group's
+ * padded for the container it paints, so selection and the
  * artifact never read a stale box. A group that holds nothing has no extent;
  * its stored box is a stand-in that nothing reads.
  */

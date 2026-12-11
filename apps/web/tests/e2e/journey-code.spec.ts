@@ -22,20 +22,24 @@ const FRAME = { h: 300, w: 400, x: 500, y: 160 } as const;
 /** The frame's own geometry, untouched until a wider diagram grows it. */
 const FRAME_BOX = 'M 500 160 L 900 160 L 900 460 L 500 460 Z';
 
-/** Where the layout puts one node: 24 units inside the frame, 160×100. */
-const ONE_NODE = roundedRectPath(524, 184, 160, 100);
+/** Where the layout puts one node: 24 units inside the frame and below the title strip, 160×100. */
+const ONE_NODE = roundedRectPath(524, 224, 160, 100);
 
 /** The centre of the laid-out node, where a hand grabs it. */
-const NODE_CENTRE = { x: 604, y: 234 } as const;
+const NODE_CENTRE = { x: 604, y: 274 } as const;
 
 /**
  * The same node after a hand drag: 40 units right, which the 8-unit grid rounds
- * to 44 because the layout's 24-unit inset leaves the node off the grid.
+ * to 44 because the layout's 24-unit inset leaves the node off the grid, and
+ * 4 up onto the starter rectangle's bottom edge, which its guide takes.
  */
-const ONE_NODE_MOVED = roundedRectPath(568, 184, 160, 100);
+const ONE_NODE_MOVED = roundedRectPath(568, 220, 160, 100);
 
 /** A second readable node on the same rank, below the first. */
-const TWO_NODES = roundedRectPath(524, 324, 160, 100);
+const TWO_NODES = roundedRectPath(524, 364, 160, 100);
+
+/** The frame grown by the inset around the second node, which the title shift pushes past its foot. */
+const GROWN_FRAME_BOX = 'M 500 160 L 900 160 L 900 488 L 500 488 Z';
 
 /** Two nodes and a line the parser cannot read: the error sits between them. */
 const UNREADABLE = 'Box\n->\nOther';
@@ -182,7 +186,7 @@ test('the cut journey passes with every non-localhost request aborted', async ({
 
   await expect(clean(page, 'rectangle-1')).toHaveAttribute('d', ONE_NODE);
   await expect(clean(page, 'rectangle-2')).toHaveAttribute('d', TWO_NODES);
-  await expect(clean(page, 'frame-1')).toHaveAttribute('d', FRAME_BOX);
+  await expect(clean(page, 'frame-1')).toHaveAttribute('d', GROWN_FRAME_BOX);
   await expect(clean(page, 'starter-rectangle')).toHaveAttribute('d', STARTER);
   await expect(panel(page)).not.toContainText('Stale');
 

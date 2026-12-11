@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import {
   diagnoseSource,
   type FrameShape,
@@ -150,6 +151,60 @@ describe('diagnosing a source', () => {
     expect(diagnostics[0]?.severity).toBe('warning');
     expect(diagnostics[1]?.severity).toBe('error');
     expect(diagnostics[1]?.message).toBe('edge needs both ends');
+  });
+
+  it('warns once per undrawn node field, and the node still stamps', () => {
+    const source = 'Box [icon: star, labelColor: red, width: 5]';
+    const diagnostics = diagnoseSource(source);
+
+    expect(diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
+      "icon isn't drawn yet",
+      "labelColor isn't drawn yet",
+      "width isn't drawn yet",
+    ]);
+    expect(
+      diagnostics.every(
+        (diagnostic) =>
+          diagnostic.code === 'attribute-ignored' &&
+          diagnostic.severity === 'warning'
+      )
+    ).toBe(true);
+    expect(stamps(source)).toBe(true);
+  });
+
+  it('warns only for icons on the showcase fixture', () => {
+    const showcase = readFileSync(
+      new URL('../../../dsl/test/fixtures/showcase.kira', import.meta.url),
+      'utf8'
+    );
+    const diagnostics = diagnoseSource(showcase);
+
+    expect(diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
+      "icons isn't drawn yet",
+    ]);
+    expect(diagnostics[0]?.span.start.line).toBe(4);
+  });
+
+  it('warns for undrawn diagram, group and edge fields', () => {
+    const source =
+      'kanban\nicons: badge\ngroup Web [icon: star] {\n  A\n}\nA -> B [flow, width: 3]';
+
+    expect(messagesOf(source)).toEqual(
+      expect.arrayContaining([
+        "kanban isn't drawn yet",
+        "icons isn't drawn yet",
+        "icon isn't drawn yet",
+        "flow isn't drawn yet",
+        "width isn't drawn yet",
+      ])
+    );
+    expect(messagesOf('orgchart\nA -> B')).toContain(
+      "orgchart variant isn't drawn yet"
+    );
+  });
+
+  it('leaves a clean graph with no undrawn warnings', () => {
+    expect(diagnoseSource('title Flow\nA --> B [red]')).toEqual([]);
   });
 
   it('keeps parser warnings on a graph that still stamps', () => {
