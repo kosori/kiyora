@@ -1,10 +1,92 @@
 import type { Node } from '@kiyora/dsl';
+import { TEXT_LINE_HEIGHT, TEXT_PADDING } from '../text/layout';
+import { parseRuns } from '../text/markdown';
+import { DEFAULT_TEXT_STYLE } from '../text/style';
+import { type Measurer, wrapRuns } from '../text/wrap';
 
 /** One node's box size: its width and height in board units. */
 export type NodeSize = { h: number; w: number };
 
 /** A per-node size lookup, keyed by node id; `undefined` keeps the default size. */
 export type NodeSizeOf = (nodeId: string) => NodeSize | undefined;
+
+/** The box one laid-out node takes: a figure of the default size. */
+export const LAYOUT_NODE = { h: 100, w: 160 } as const;
+
+/** How far past its measured width a label may widen its node, in board units. */
+const LABEL_WIDENING = 32;
+
+/** The widest box a measured label may give its node, in board units. */
+const LABEL_MAX_W = 360;
+
+/** The widest line of `label`, each hard-broken line measured run by run at `size`. */
+const widestLineOf = (label: string, size: number, measure: Measurer): number =>
+  Math.max(
+    0,
+    ...label.split('\n').map((line) =>
+      parseRuns(line).reduce(
+        (total, run) =>
+          total +
+          measure({
+            bold: run.bold,
+            code: run.code,
+            italic: run.italic,
+            size,
+            text: run.text,
+          }),
+        0
+      )
+    )
+  );
+
+/**
+ * The box a node's label earns: with no measurer, the default box exactly, so
+ * an unmeasured layout is the layout it has always been. With one, the node
+ * widens only — its width follows the widest measured line plus the widening,
+ * clamped between the default width and the cap, and its height follows the
+ * lines the same wrap the paint walker uses needs at that width, never below
+ * the default height. Pure given the measurer: the label is read, not stored.
+ */
+export const sizeOfLabel = (label: string, measure?: Measurer): NodeSize => {
+  if (measure === undefined) {
+    return { h: LAYOUT_NODE.h, w: LAYOUT_NODE.w };
+  }
+  const { size } = DEFAULT_TEXT_STYLE;
+  const w = Math.min(
+    LABEL_MAX_W,
+    Math.max(LAYOUT_NODE.w, widestLineOf(label, size, measure) + LABEL_WIDENING)
+  );
+  const lines = wrapRuns(
+    parseRuns(label),
+    w - TEXT_PADDING * 2,
+    size,
+    measure
+  ).length;
+  const h = Math.max(
+    LAYOUT_NODE.h,
+    Math.round(lines * size * TEXT_LINE_HEIGHT + TEXT_PADDING * 2)
+  );
+
+  return { h, w };
+};
+
+/**
+ * A per-node size lookup that sizes each node by its label under `measure`:
+ * the first node carrying an id lends it a label, as placement does.
+ */
+export const labelSizeOf = (
+  nodes: readonly Pick<Node, 'id' | 'label'>[],
+  measure: Measurer
+): NodeSizeOf => {
+  const labels = new Map<string, string>();
+  for (const node of nodes) {
+    if (!labels.has(node.id)) {
+      labels.set(node.id, node.label);
+    }
+  }
+
+  return (id) => sizeOfLabel(labels.get(id) ?? '', measure);
+};
 
 /** The size of node `index` in a resolved list, or the zero box when absent. */
 const sizeAt = (sizes: readonly NodeSize[], index: number): NodeSize =>

@@ -258,9 +258,30 @@ describe('diagnosing a source', () => {
         "width isn't drawn yet",
       ])
     );
-    expect(messagesOf('orgchart\nA -> B')).toContain(
-      "orgchart variant isn't drawn yet"
-    );
+  });
+
+  it('leaves a clean org chart alone, and warns only on an edge that overrides its heads', () => {
+    expect(diagnoseSource('orgchart\nBoss -> Worker')).toEqual([]);
+
+    const namedHead = diagnoseSource('orgchart\nBoss -> Worker [head: arrow]');
+    const pair = diagnoseSource('orgchart\nBoss <-> Worker');
+
+    for (const diagnostics of [namedHead, pair]) {
+      expect(diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
+        "head isn't drawn in org charts",
+      ]);
+      expect(diagnostics[0]?.code).toBe('attribute-ignored');
+      expect(diagnostics[0]?.severity).toBe('warning');
+      expect(diagnostics[0]?.span.start.line).toBe(2);
+    }
+    expect(stamps('orgchart\nBoss -> Worker [head: arrow]')).toBe(true);
+  });
+
+  it('still warns that bpmn swimlanes are not drawn', () => {
+    const source = 'bpmn\ngroup Lane {\n  A\n}\nA -> B';
+
+    expect(messagesOf(source)).toContain("swimlanes isn't drawn yet");
+    expect(stamps(source)).toBe(true);
   });
 
   it('leaves a clean graph with no undrawn warnings', () => {

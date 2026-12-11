@@ -1,6 +1,9 @@
 import type { GraphDiagram, Group, Node } from '@kiyora/dsl';
 import type { Bounds } from '../paint/figures';
+import type { Measurer } from '../text/wrap';
 import {
+  LAYOUT_NODE,
+  labelSizeOf,
   type NodeSizeOf,
   rankCrossOffsets,
   rankCrossSize,
@@ -23,9 +26,6 @@ export const DEFAULT_LAYOUT_DIRECTION: LayoutDirection = 'down';
 /** The gap a laid-out node keeps from the frame's leading edges, in board units. */
 export const LAYOUT_INSET = 24;
 
-/** The box one laid-out node takes: a figure of the default size. */
-export const LAYOUT_NODE = { h: 100, w: 160 } as const;
-
 /** The gap between two nodes on one rank, in board units. */
 export const LAYOUT_GAP = 40;
 
@@ -46,12 +46,15 @@ export type Layout = {
 
 /**
  * What a layout call may override: the diagram's direction, the frame's inset,
- * and a per-node size. A node `sizeOf` leaves undefined takes the default box,
- * so a call that names no size lays out exactly as one that never could.
+ * a per-node size, and a text measurer. A node `sizeOf` leaves undefined takes
+ * the default box, so a call that names no size lays out exactly as one that
+ * never could; a measurer sizes each node by its label instead, widen-only,
+ * and an explicit `sizeOf` still wins over it.
  */
 export type LayoutOptions = {
   direction?: LayoutDirection;
   inset?: number;
+  measure?: Measurer;
   sizeOf?: NodeSizeOf;
 };
 
@@ -272,13 +275,15 @@ const unionOf = (boxes: readonly Bounds[]): Bounds | null => {
  * frame's leading inset. A cycle is one rank, a disconnected node joins the
  * first rank, and an edge that names a group is an edge from every member.
  *
- * A node's size comes from `sizeOf` when the call names one, else the default
+ * A node's size comes from `sizeOf` when the call names one, else from its
+ * label's measured size when the call hands over a measurer, else the default
  * box: a rank is as thick as its largest node along the flow, and each node
- * takes its own cross size within its rank. With no `sizeOf` every size is
- * the default, and the boxes are the ones this layout has always produced.
+ * takes its own cross size within its rank. With neither, every size is the
+ * default, and the boxes are the ones this layout has always produced.
  *
- * Pure and deterministic: the same diagram and frame produce the same boxes,
- * with nodes in source order and no measurement, clock or randomness.
+ * Pure and deterministic given its options: the same diagram, frame and
+ * measurer produce the same boxes, with nodes in source order and no clock or
+ * randomness.
  */
 export const layoutGraph = (
   diagram: GraphDiagram,
@@ -307,7 +312,14 @@ export const layoutGraph = (
   const ranks = ranksOf(nodes.length, links, componentsOf(nodes.length, links));
   const byRank = ranksByNode(ranks);
   const horizontal = direction === 'right' || direction === 'left';
-  const sizes = resolvedSizes(nodes, options.sizeOf, LAYOUT_NODE);
+  const sizes = resolvedSizes(
+    nodes,
+    options.sizeOf ??
+      (options.measure === undefined
+        ? undefined
+        : labelSizeOf(nodes, options.measure)),
+    LAYOUT_NODE
+  );
   const mainSizes = rankMainSizes(byRank, sizes, horizontal);
   const mainOffsets = rankMainOffsets(mainSizes, LAYOUT_RANK_GAP);
   const crossSizes = byRank.map((rank) =>

@@ -208,9 +208,15 @@ export const relationDashed = (
 /** The route a diagram without an `arrows:` directive draws its connectors. */
 export const SOURCE_ROUTE: Route = 'straight';
 
-/** The route a diagram asks for, or the default when it asks for none. */
-export const routeOf = (diagram: Pick<GraphDiagram, 'arrows'>): Route =>
-  diagram.arrows ?? SOURCE_ROUTE;
+/**
+ * The route a diagram asks for, or the default when it asks for none: an
+ * explicit `arrows:` directive wins, an org chart otherwise elbows like a
+ * reporting line, and anything else draws straight.
+ */
+export const routeOf = (
+  diagram: Pick<GraphDiagram, 'arrows' | 'variant'>
+): Route =>
+  diagram.arrows ?? (diagram.variant === 'orgchart' ? 'elbow' : SOURCE_ROUTE);
 
 /** The stamp a header word earns, lowercased; an unrecognised word is none of them. */
 const HEADER_TITLES: Record<string, string> = {

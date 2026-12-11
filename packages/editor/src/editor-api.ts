@@ -20,7 +20,11 @@ import type { NavigationDirection } from './navigation';
 import type { ImagePlacement, Placement } from './placement';
 import type { Restyle } from './restyle';
 import type { Selection } from './selection';
-import type { SourceGenerateOptions, SourceOutcome } from './source-commands';
+import type {
+  SourceApplyOptions,
+  SourceGenerateOptions,
+  SourceOutcome,
+} from './source-commands';
 import type { Gesture, PresentState, View } from './state';
 import type { Tool } from './tools';
 
@@ -117,11 +121,14 @@ export type Editor = {
    * A stale frame is left exactly as it was unless `force` is set, and the
    * result says so, so a caller can ask before discarding a hand edit. Shapes
    * inside the frame that the Source did not generate always survive.
+   *
+   * A `measure` in the options widens graph nodes to fit their labels
+   * (widen-only, capped); without one they take the default box.
    */
   applySource: (
     frameId: string,
     text: string,
-    options?: { force?: boolean }
+    options?: SourceApplyOptions
   ) => SourceOutcome;
   /**
    * Generates diagram source into a new frame of its own: to the right of
@@ -130,6 +137,9 @@ export type Editor = {
    * stored on it, and the frame is left selected and revealed. One call is one
    * gesture, so one undo takes the frame and its shapes back. A text that
    * stamps nothing is `rejected` with zero counts, and no frame is born.
+   *
+   * A `measure` in the options widens graph nodes to fit their labels
+   * (widen-only, capped); without one they take the default box.
    */
   generateSource: (
     text: string,

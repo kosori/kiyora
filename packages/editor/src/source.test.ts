@@ -237,6 +237,14 @@ describe('applying a source to a frame', () => {
       stale: false,
       text: 'Box',
     });
+
+    editor.applySource('frame-1', 'Averylongnodename -> B', {
+      measure: (run) => run.text.length * 10,
+    });
+    const widened = editor.getBoard().shapes;
+    const widthOf = (t: string) => widened.find((s) => s.text === t)?.w;
+    expect(widthOf('Averylongnodename')).toBe(202);
+    expect(widthOf('B')).toBe(160);
   });
 
   it('stamps a sequence source with its participants, lifelines and messages', () => {

@@ -11,6 +11,7 @@ import { nextId } from '../deck';
 import { LAYOUT_INSET, layoutGraph } from '../layout/layered';
 import type { Bounds } from '../paint/figures';
 import { NOTE_STYLE } from '../paint/sticky';
+import type { Measurer } from '../text/wrap';
 import { mapClass } from './class';
 import { diagnoseSource, hasRefusal } from './diagnose';
 import { connectorBox, GROUP_INSET, stampGroups } from './groups';
@@ -39,6 +40,16 @@ const TITLE_HEIGHT = 24;
 export type SourceMapping = {
   diagnostics: readonly Diagnostic[];
   shapes: readonly Shape[];
+};
+
+/**
+ * What a mapping call may hand over beyond the source itself: a text measurer
+ * that widens graph nodes to fit their labels. Absent, graph nodes take the
+ * default box exactly as they always have; the other families size their own
+ * shapes and ignore it.
+ */
+export type SourceMappingOptions = {
+  measure?: Measurer;
 };
 
 /** The text shape a source stamps at its frame's head, parented to the frame itself. */
@@ -96,7 +107,9 @@ const stampTitleLast = (
  * diagnostics leave here.
  *
  * A label is carried as its source text, never pre-wrapped: the paint walker
- * measures it with the same injected measurer a drawn label uses.
+ * measures it with the same injected measurer a drawn label uses. Given one
+ * through `options`, graph nodes instead widen to fit their labels as they
+ * are laid out; every other family keeps its own sizes.
  *
  * Never throws: an empty or unreadable source maps to no shapes, and the frame
  * simply holds none of its own.
@@ -105,7 +118,8 @@ export const mapSource = (
   source: string,
   frame: FrameShape,
   style: Style,
-  existing: readonly Shape[]
+  existing: readonly Shape[],
+  options?: SourceMappingOptions
 ): SourceMapping => {
   const converted = convertMermaid(source);
   const effective = converted?.text ?? source;
@@ -169,6 +183,7 @@ export const mapSource = (
 
   const layout = layoutGraph(diagram, frame, {
     inset: diagram.groups.length > 0 ? GROUP_INSET : LAYOUT_INSET,
+    ...(options?.measure === undefined ? {} : { measure: options.measure }),
   });
   const shift = title === '' ? 0 : TITLE_SHIFT;
   const placedGroups = layout.groups.map((placement) => ({
@@ -244,7 +259,15 @@ export const mapSource = (
     if (fromId === undefined || toId === undefined) {
       return [];
     }
-    const heads = edgeHeads(edge);
+    // Org charts carry no arrowheads by convention: an edge wears none at
+    // either end unless it names a head or asks to be bidirectional, in
+    // which case the heads it asked for win.
+    const heads =
+      diagram.variant === 'orgchart' &&
+      edge.head === undefined &&
+      edge.bidirectional !== true
+        ? { end: 'none' as const, start: 'none' as const }
+        : edgeHeads(edge);
     const box = connectorBox(boxes.get(edge.from), boxes.get(edge.to), frame);
 
     return [

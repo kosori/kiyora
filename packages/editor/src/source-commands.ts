@@ -3,6 +3,7 @@ import {
   boardBounds,
   boundsOfShapes,
   type FrameShape,
+  type Measurer,
   mapSource,
   nextId,
   type Shape,
@@ -29,13 +30,21 @@ export type SourceOutcome = {
   status: 'applied' | 'generated' | 'needs-confirm' | 'missing' | 'rejected';
 };
 
-/** Whether an apply may replace a stale frame without asking. */
+/**
+ * Whether an apply may replace a stale frame without asking, and the measurer
+ * graph nodes widen to their labels under. Absent, nodes take the default box.
+ */
 export type SourceApplyOptions = {
   force?: boolean;
+  measure?: Measurer;
 };
 
-/** Where a generated frame lands when the board holds nothing to its right. */
+/**
+ * Where a generated frame lands when the board holds nothing to its right,
+ * and the measurer graph nodes widen to their labels under.
+ */
 export type SourceGenerateOptions = {
+  measure?: Measurer;
   viewport?: Viewport;
 };
 
@@ -168,7 +177,13 @@ export const createSourceCommands = (core: StoreCore): SourceCommands => ({
       subtreeIds(board, frame.source?.generatedIds ?? [])
     );
     const kept = board.shapes.filter((shape) => !replaced.has(shape.id));
-    const mapped = mapSource(text, frame, core.style(), kept);
+    const mapped = mapSource(
+      text,
+      frame,
+      core.style(),
+      kept,
+      options.measure === undefined ? {} : { measure: options.measure }
+    );
     const generated = mapped.shapes;
 
     // An unreadable source stamps nothing and keeps the last good text: the
@@ -227,7 +242,15 @@ export const createSourceCommands = (core: StoreCore): SourceCommands => ({
       y: origin.y,
     };
 
-    const first = mapSource(text, provisional, style, board.shapes);
+    const mappingOptions =
+      options.measure === undefined ? {} : { measure: options.measure };
+    const first = mapSource(
+      text,
+      provisional,
+      style,
+      board.shapes,
+      mappingOptions
+    );
     if (first.shapes.length === 0) {
       return emptyOutcome('rejected');
     }
@@ -245,7 +268,13 @@ export const createSourceCommands = (core: StoreCore): SourceCommands => ({
       firstExtent === null
         ? provisional
         : grownAround(provisional, firstExtent, SOURCE_INSET);
-    const mapped = mapSource(text, wrapper, style, board.shapes);
+    const mapped = mapSource(
+      text,
+      wrapper,
+      style,
+      board.shapes,
+      mappingOptions
+    );
     if (mapped.shapes.length === 0) {
       return emptyOutcome('rejected');
     }

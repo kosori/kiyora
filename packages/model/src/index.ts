@@ -106,7 +106,12 @@ export {
   parseBoard,
 } from './board/validate';
 export { diagnoseSource } from './bridge/diagnose';
-export { mapSource, SOURCE_INSET, type SourceMapping } from './bridge/mapping';
+export {
+  mapSource,
+  SOURCE_INSET,
+  type SourceMapping,
+  type SourceMappingOptions,
+} from './bridge/mapping';
 export { convertMermaid, type MermaidConversion } from './bridge/mermaid';
 export { titleTextOf } from './bridge/vocabulary';
 export {
@@ -180,7 +185,6 @@ export {
   LAYOUT_DIRECTIONS,
   LAYOUT_GAP,
   LAYOUT_INSET,
-  LAYOUT_NODE,
   LAYOUT_RANK_GAP,
   type Layout,
   type LayoutDirection,
@@ -190,6 +194,7 @@ export {
   type NodeSize,
   type NodeSizeOf,
 } from './layout/layered';
+export { LAYOUT_NODE, sizeOfLabel } from './layout/sizing';
 export {
   anchorPoint,
   autoAnchor,

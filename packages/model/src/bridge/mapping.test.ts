@@ -49,6 +49,10 @@ const named = (shapes: readonly Shape[], text: string): Shape => {
   return shape;
 };
 
+/** The shapes a source stamps into the fixture frame, measurer optional. */
+const stamp = (source: string, measure?: Measurer): readonly Shape[] =>
+  mapSource(source, frame(), style, board().shapes, { measure }).shapes;
+
 /** Every run of text a paint tree draws, in paint order. */
 const paintedWords = (paint: Paint): string[] => [
   ...(paint.text ?? []).flatMap((line) => line.runs.map((run) => run.text)),
@@ -523,5 +527,71 @@ describe('mapping a source onto a frame', () => {
 
     expect(shapes).toHaveLength(1);
     expect(shapes[0]).toMatchObject({ kind: 'text', text: 'Solo' });
+  });
+
+  it('routes an org chart elbowed, with no heads at either end', () => {
+    const connector = connectorOf(stamp('orgchart\nBoss -> Worker'));
+    expect(connector.route).toBe('elbow');
+    expect(connector.start).toBe('none');
+    expect(connector.end).toBe('none');
+  });
+
+  it('keeps the head an org chart edge names, and its bidirectional pair', () => {
+    const namedHead = connectorOf(
+      stamp('orgchart\nBoss -> Worker [head: arrow]')
+    );
+    const pair = connectorOf(stamp('orgchart\nBoss <-> Worker'));
+    expect(namedHead).toMatchObject({
+      end: 'arrow',
+      route: 'elbow',
+      start: 'none',
+    });
+    expect(pair).toMatchObject({
+      end: 'arrow',
+      route: 'elbow',
+      start: 'arrow',
+    });
+  });
+
+  it('lets an explicit arrows directive win over the org chart elbow', () => {
+    const connector = connectorOf(
+      stamp('orgchart\narrows: straight\nBoss -> Worker')
+    );
+    expect(connector.route).toBe('straight');
+    expect(connector.start).toBe('none');
+    expect(connector.end).toBe('none');
+  });
+
+  it('stamps a bpmn lane as a Group holding its nodes', () => {
+    const shapes = stamp('bpmn\ngroup Lane {\n  A\n  B\n}\nA -> B');
+    const lane = shapes.find((shape) => shape.kind === 'group');
+    if (lane === undefined) {
+      throw new Error('the source produced no group');
+    }
+    expect(lane.text).toBe('Lane');
+    expect(named(shapes, 'A').parentId).toBe(lane.id);
+    expect(named(shapes, 'B').parentId).toBe(lane.id);
+  });
+
+  it('paints a statemachine start as a circle and its end as a double circle', () => {
+    const start = stamp('statemachine\n[*] -> Idle');
+    const end = stamp('statemachine\nIdle -> [*]');
+    expect(named(start, '[*]').kind).toBe('circle');
+    expect(named(end, '[*]').kind).toBe('double-circle');
+    expect(named(start, 'Idle').kind).toBe('rectangle');
+  });
+
+  it('widens a graph node to its measured label only when handed a measurer', () => {
+    const source = 'Averylongnodename -> B';
+    const plain = stamp(source);
+    const measured = stamp(source, fake);
+    // The fake measurer counts each character at half of 16, so the label
+    // measures 136 wide and its node 168 once widened by 32.
+    expect(named(plain, 'Averylongnodename').w).toBe(160);
+    expect(named(measured, 'Averylongnodename')).toMatchObject({
+      h: 100,
+      w: 168,
+    });
+    expect(named(measured, 'B').w).toBe(160);
   });
 });

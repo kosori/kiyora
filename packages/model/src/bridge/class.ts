@@ -8,8 +8,9 @@ import type { ConnectorShape, FrameShape, Shape } from '../board/schema';
 import type { Style } from '../board/shape-base';
 import type { TableShape } from '../board/table';
 import { nextId } from '../deck';
-import { LAYOUT_INSET, LAYOUT_NODE, layoutGraph } from '../layout/layered';
+import { LAYOUT_INSET, layoutGraph } from '../layout/layered';
 import type { NodeSize } from '../layout/sizing';
+import { LAYOUT_NODE } from '../layout/sizing';
 import type { Bounds } from '../paint/figures';
 import { connectorBox, GROUP_INSET, stampGroups } from './groups';
 import {

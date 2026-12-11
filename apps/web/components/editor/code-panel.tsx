@@ -3,11 +3,12 @@
 import type { Viewport } from '@kiyora/editor';
 import { sourceState } from '@kiyora/editor';
 import { useBoard, useEditor } from '@kiyora/editor/react';
-import type { Board, FrameShape } from '@kiyora/model';
+import type { Board, FrameShape, Measurer } from '@kiyora/model';
 import { convertMermaid, diagnoseSource, titleTextOf } from '@kiyora/model';
 import type { KeyboardEvent } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '~/components/ui/button';
+import { createTextMeasurer } from '~/lib/text-measurer';
 import { CodeDiagnosticList } from './code-diagnostic-list';
 import { CodeLinkChip } from './code-link-chip';
 import { CodeMermaidHint } from './code-mermaid-hint';
@@ -76,6 +77,9 @@ export const CodePanel = ({
   const board = useBoard();
   const platform = usePlatform();
   const editorRef = useRef<SourceEditorHandle>(null);
+  // Made only after the fonts are ready, so widths are never taken from a
+  // fallback face the labels do not draw in; one promise serves every apply.
+  const measurerRef = useRef<Promise<Measurer> | null>(null);
   const [drafts, setDrafts] = useState<CodeDrafts>({});
   const [sampleUntouched, setSampleUntouched] = useState(true);
   const [armedText, setArmedText] = useState<string | null>(null);
@@ -166,15 +170,20 @@ export const CodePanel = ({
     setArmedText(null);
     setStatusText(null);
   };
-  const runApply = (force = false, textOverride?: string) => {
+  const runApply = async (force = false, textOverride?: string) => {
     const text = textOverride ?? value;
+    measurerRef.current ??= document.fonts.ready.then(() =>
+      createTextMeasurer()
+    );
+    const measure = await measurerRef.current;
+    const applied = clearMode ? '' : text;
     const outcome =
       frame === null
-        ? editor.generateSource(
-            text,
-            viewport === undefined ? {} : { viewport }
-          )
-        : editor.applySource(frame.id, clearMode ? '' : text, { force });
+        ? editor.generateSource(text, {
+            measure,
+            ...(viewport === undefined ? {} : { viewport }),
+          })
+        : editor.applySource(frame.id, applied, { force, measure });
 
     if (outcome.status === 'needs-confirm') {
       setConfirming(true);
@@ -226,7 +235,7 @@ export const CodePanel = ({
           : tally(outcome, 'Updated'),
     });
   };
-  const tryApply = () => {
+  const tryApply = async () => {
     if (value.trim() === '' && !clearMode) {
       return;
     }
@@ -234,7 +243,7 @@ export const CodePanel = ({
       setArmedText(armedKey);
       return;
     }
-    runApply(false);
+    await runApply(false);
   };
   /** Leaves the converted text in the editor and remembers it for the note. */
   const convertNow = () => {
@@ -245,7 +254,7 @@ export const CodePanel = ({
     setConvertedFrom(converted.text);
   };
   /** Converts first, then applies the converted text in the same gesture. */
-  const convertAndApply = () => {
+  const convertAndApply = async () => {
     if (converted === null) {
       tryApply();
       return;
@@ -259,7 +268,7 @@ export const CodePanel = ({
       setArmedText(`${linkedFrameId ?? ''}\u0000${converted.text}`);
       return;
     }
-    runApply(false, converted.text);
+    await runApply(false, converted.text);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) {

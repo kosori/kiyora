@@ -4,6 +4,7 @@ import {
   LAYOUT_INSET,
   LAYOUT_NODE,
   layoutGraph,
+  type Measurer,
   type NodePlacement,
 } from '@kiyora/model';
 import { describe, expect, it } from 'vitest';
@@ -169,6 +170,50 @@ describe('sizing nodes per call', () => {
         result.nodes.slice(index + 1).every((other) => !overlaps(box, other))
       )
     ).toBe(true);
+  });
+
+  it('widens a node to its measured label, and places the next rank past it', () => {
+    const measure: Measurer = (run) => run.text.length * 10;
+    const source = 'direction right\nAverylongnodename -> B';
+    const { nodes } = layoutGraph(graph(source), FRAME, { measure });
+    const [a, b] = nodes;
+
+    // Seventeen characters at ten units each: 170 measured, 202 widened.
+    expect(a).toMatchObject({ h: 100, w: 202 });
+    expect(b).toMatchObject({ h: LAYOUT_NODE.h, w: LAYOUT_NODE.w });
+    expect(b?.x).toBe((a?.x ?? 0) + 202 + 80);
+  });
+
+  it('lets an explicit sizeOf win over the measurer', () => {
+    const measure: Measurer = (run) => run.text.length * 10;
+    const source = 'direction right\nAverylongnodename -> B';
+    const { nodes } = layoutGraph(graph(source), FRAME, {
+      measure,
+      sizeOf: (id) =>
+        id === 'averylongnodename' ? { h: 50, w: 50 } : undefined,
+    });
+
+    expect(nodes[0]).toMatchObject({ h: 50, w: 50 });
+    expect(nodes[1]?.x).toBe((nodes[0]?.x ?? 0) + 50 + 80);
+  });
+
+  it('stacks a reverse flow cumulatively around a measured node', () => {
+    const measure: Measurer = (run) => run.text.length * 10;
+    const { nodes } = layoutGraph(
+      graph('direction left\nAverylongnodename -> B'),
+      FRAME,
+      { measure }
+    );
+    const [a, b] = nodes;
+
+    expect(a).toMatchObject({ h: 100, w: 202 });
+    expect((b?.x ?? 0) + (b?.w ?? 0)).toBe((a?.x ?? 0) - 80);
+    for (const box of nodes) {
+      expect(box.x).toBeGreaterThanOrEqual(FRAME.x + LAYOUT_INSET);
+      expect(box.x + box.w).toBeLessThanOrEqual(
+        FRAME.x + FRAME.w - LAYOUT_INSET
+      );
+    }
   });
 
   it('keeps a reverse flow inside the frame with unequal sizes', () => {
