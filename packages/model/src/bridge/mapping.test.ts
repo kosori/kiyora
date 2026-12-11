@@ -356,6 +356,28 @@ describe('mapping a source onto a frame', () => {
     });
   });
 
+  it('draws every connector with the route the arrows directive asks for', () => {
+    const connector = connectorOf(
+      mapSource('arrows: elbow\nA -> B', frame(), style, board().shapes).shapes
+    );
+
+    expect(connector.route).toBe('elbow');
+  });
+
+  it('falls back to a straight connector, with a warning, on an unknown arrows route', () => {
+    const result = mapSource(
+      'arrows: wobbly\nA -> B',
+      frame(),
+      style,
+      board().shapes
+    );
+
+    expect(connectorOf(result.shapes).route).toBe('straight');
+    expect(result.diagnostics).toMatchObject([
+      { code: 'unknown-attribute', severity: 'warning' },
+    ]);
+  });
+
   it('carries an edge label onto the connector', () => {
     const connector = connectorOf(
       mapSource('A -> B : flows', frame(), style, board().shapes).shapes

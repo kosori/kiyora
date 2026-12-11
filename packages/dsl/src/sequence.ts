@@ -9,26 +9,20 @@
 import {
 	findConnector,
 	findToken,
+	scanHops,
 	spanAt,
 	stripComment,
 	unquote,
 } from './scan';
 import type { Actor, Diagnostic, Message, ParseResult, Span } from './types';
-import { ARROWS, slugify, uniqueId } from './vocab';
-
-type MessageArrow = {
-	dashed: boolean;
-};
-
-function parseMessageArrow(token: string): MessageArrow | null {
-	if (token === '-->') {
-		return { dashed: true };
-	}
-	if (token === '->') {
-		return { dashed: false };
-	}
-	return null;
-}
+import {
+	ARROWS,
+	isBack,
+	isBidirectional,
+	isDotted,
+	slugify,
+	uniqueId,
+} from './vocab';
 
 function parseName(text: string): { id?: string; name: string } {
 	const i = findToken(text, '=');
@@ -99,14 +93,32 @@ export function parseSequence(source: string): ParseResult {
 		const lineSpan = spanAt(lineNo, 1, rawLine.length);
 
 		const titleWord = /^title\s+(\S.*)$/i.exec(rawLine);
-		if (titleWord && !title) {
-			title = unquote(titleWord[1]?.trim() ?? '');
+		if (titleWord) {
+			if (title) {
+				diagnostics.push({
+					code: 'attribute-ignored',
+					message: 'duplicate title ignored',
+					severity: 'warning',
+					span: lineSpan,
+				});
+			} else {
+				title = unquote(titleWord[1]?.trim() ?? '');
+			}
 			continue;
 		}
 
 		const keyedTitle = /^title\s*:\s*(.+)$/i.exec(rawLine);
-		if (keyedTitle && !title) {
-			title = unquote(keyedTitle[1]?.trim() ?? '');
+		if (keyedTitle) {
+			if (title) {
+				diagnostics.push({
+					code: 'attribute-ignored',
+					message: 'duplicate title ignored',
+					severity: 'warning',
+					span: lineSpan,
+				});
+			} else {
+				title = unquote(keyedTitle[1]?.trim() ?? '');
+			}
 			continue;
 		}
 
@@ -120,29 +132,23 @@ export function parseSequence(source: string): ParseResult {
 				labelPart = unquote(after) || undefined;
 			}
 
-			const connector = findConnector(headText, ARROWS);
-			if (connector) {
-				const arrow = parseMessageArrow(connector.token);
-				if (!arrow) {
-					// Reverse, bidirectional, or other unsupported arrows are dropped in MVP
+			const h = scanHops(headText, ARROWS);
+			if (h) {
+				const firstSegment = h.first.trim();
+				if (!firstSegment) {
 					continue;
 				}
-				const fromSegment = headText.slice(0, connector.index).trim();
-				const afterConnector = headText.slice(
-					connector.index + connector.token.length
+				let fromId = getOrCreateActor(
+					state,
+					unquote(firstSegment),
+					undefined,
+					lineSpan
 				);
-				// Chained multi-hop messages (A -> B -> C: ping) are out of scope for MVP
-				if (findConnector(afterConnector, ARROWS)) {
-					continue;
-				}
-				const toSegment = afterConnector.trim();
-				if (fromSegment && toSegment) {
-					const fromId = getOrCreateActor(
-						state,
-						unquote(fromSegment),
-						undefined,
-						lineSpan
-					);
+				for (const hop of h.hops) {
+					const toSegment = hop.segment.trim();
+					if (!toSegment) {
+						break;
+					}
 					const toId = getOrCreateActor(
 						state,
 						unquote(toSegment),
@@ -156,20 +162,25 @@ export function parseSequence(source: string): ParseResult {
 							severity: 'warning',
 							span: lineSpan,
 						});
-						continue;
+					} else {
+						const back = isBack(hop.token);
+						const message: Message = {
+							from: back ? toId : fromId,
+							span: lineSpan,
+							to: back ? fromId : toId,
+						};
+						if (labelPart !== undefined) {
+							message.label = labelPart;
+						}
+						if (isDotted(hop.token)) {
+							message.dashed = true;
+						}
+						if (isBidirectional(hop.token)) {
+							message.bidirectional = true;
+						}
+						messages.push(message);
 					}
-					const message: Message = {
-						from: fromId,
-						span: lineSpan,
-						to: toId,
-					};
-					if (labelPart !== undefined) {
-						message.label = labelPart;
-					}
-					if (arrow.dashed) {
-						message.dashed = true;
-					}
-					messages.push(message);
+					fromId = toId;
 				}
 			}
 			continue;

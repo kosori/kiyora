@@ -1,9 +1,9 @@
 'use client';
 
-import { parse } from '@kiyora/dsl';
 import { sourceState } from '@kiyora/editor';
 import { useBoard, useEditor, useSelection } from '@kiyora/editor/react';
 import type { Board, FrameShape } from '@kiyora/model';
+import { diagnoseSource } from '@kiyora/model';
 import {
   type ChangeEvent,
   type KeyboardEvent,
@@ -84,7 +84,7 @@ export const CodePanel = () => {
     draft !== null && draft.frameId === frame?.id
       ? draft.text
       : (frame?.source?.text ?? '');
-  const diagnostics = useMemo(() => parse(value).diagnostics, [value]);
+  const diagnostics = useMemo(() => diagnoseSource(value), [value]);
   const sourceRef = useRef<HTMLTextAreaElement>(null);
   const confirmRef = useRef<HTMLDialogElement>(null);
   const [confirming, setConfirming] = useState(false);

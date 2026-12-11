@@ -237,7 +237,7 @@ test('an error leaves the lines after it parsed and painted', async ({
   );
 });
 
-test('an unsupported family is one diagnostic and the rest of the file still applies', async ({
+test('an unsupported family stamps nothing, leaves the frame paint, and is one diagnostic', async ({
   page,
 }) => {
   await open(page);
@@ -245,7 +245,13 @@ test('an unsupported family is one diagnostic and the rest of the file still app
   await selectFrame(page);
   await openCode(page);
 
-  await source(page).fill('wireframe\nBox [rectangle]');
+  await source(page).fill('Box [rectangle]');
+  await source(page).press('Control+Enter');
+  const stamped =
+    'M 136 124 L 272 124 C 278.627 124 284 129.373 284 136 L 284 212 C 284 218.627 278.627 224 272 224 L 136 224 C 129.373 224 124 218.627 124 212 L 124 136 C 124 129.373 129.373 124 136 124';
+  await expect(clean(page, 'rectangle-1')).toHaveAttribute('d', stamped);
+
+  await source(page).fill('wireframe\nOther [rectangle]');
   await source(page).press('Control+Enter');
 
   const diagnostics = page.getByTestId('code-diagnostic');
@@ -255,10 +261,9 @@ test('an unsupported family is one diagnostic and the rest of the file still app
   );
   await expect(diagnostics.nth(0)).toContainText('Line 1');
   await expect(diagnostics.nth(1)).toBeHidden();
-  await expect(clean(page, 'rectangle-1')).toHaveAttribute(
-    'd',
-    'M 136 124 L 272 124 C 278.627 124 284 129.373 284 136 L 284 212 C 284 218.627 278.627 224 272 224 L 136 224 C 129.373 224 124 218.627 124 212 L 124 136 C 124 129.373 129.373 124 136 124'
-  );
+  // Rejected: the draft stays on screen and the last good paint is untouched.
+  await expect(source(page)).toHaveValue('wireframe\nOther [rectangle]');
+  await expect(clean(page, 'rectangle-1')).toHaveAttribute('d', stamped);
 });
 
 test('Mod+Enter outside the panel applies nothing, as before', async ({

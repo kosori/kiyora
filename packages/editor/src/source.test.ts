@@ -291,20 +291,40 @@ describe('applying a source to a frame', () => {
     });
   });
 
-  it('keeps an unreadable source as text without stamping anything', () => {
+  it('rejects an unreadable source, leaving the last good shapes and text intact', () => {
     const editor = createEditor(board([frame]));
 
-    editor.applySource('frame-1', '->');
+    expect(editor.applySource('frame-1', 'Box')).toBe('applied');
+    const before = editor.getBoard().shapes;
+    const { canUndo } = editor.getHistory();
+
+    expect(editor.applySource('frame-1', '->')).toBe('rejected');
 
     const next = editor.getBoard();
+    expect(next.shapes).toBe(before);
+    expect(frameOf(editor, 'frame-1')?.source).toMatchObject({ text: 'Box' });
+    expect(frameOf(editor, 'frame-1')?.source?.generatedIds).toEqual([
+      'rectangle-1',
+    ]);
+    expect(editor.getHistory().canUndo).toBe(canUndo);
+  });
 
-    expect(next.shapes).toHaveLength(1);
-    const [stored] = next.shapes;
-    expect(stored?.kind === 'frame' ? stored.source : null).toEqual({
-      generatedIds: [],
-      stale: false,
-      text: '->',
+  it('asks before it rejects a stale frame, then rejects it once forced', () => {
+    const editor = createEditor(board([sourcedFrame(true), generated()]));
+    const before = editor.getBoard();
+
+    expect(editor.applySource('frame-1', '->')).toBe('needs-confirm');
+    expect(editor.getBoard()).toBe(before);
+
+    expect(editor.applySource('frame-1', '->', { force: true })).toBe(
+      'rejected'
+    );
+    expect(editor.getBoard()).toBe(before);
+    expect(frameOf(editor, 'frame-1')?.source).toMatchObject({
+      stale: true,
+      text: 'Box',
     });
+    expect(editor.getHistory().canUndo).toBe(false);
   });
 
   it('does nothing when the id names no frame', () => {

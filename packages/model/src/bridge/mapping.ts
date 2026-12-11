@@ -11,13 +11,14 @@ import { nextId } from '../deck';
 import { LAYOUT_INSET, layoutGraph } from '../layout/layered';
 import type { Bounds } from '../paint/figures';
 import { NOTE_STYLE } from '../paint/sticky';
+import { diagnoseSource, hasRefusal } from './diagnose';
 import {
   edgeHeads,
   edgeStyle,
   figureOf,
   groupStyle,
   nodeStyle,
-  SOURCE_ROUTE,
+  routeOf,
 } from './vocabulary';
 
 /** The gap a generated figure keeps from its frame's edges, in board units. */
@@ -75,7 +76,12 @@ export const mapSource = (
   style: Style,
   existing: readonly Shape[]
 ): SourceMapping => {
-  const { diagram, diagnostics } = parse(source);
+  const { diagram } = parse(source);
+  const diagnostics = diagnoseSource(source);
+
+  if (hasRefusal(diagnostics)) {
+    return { diagnostics, shapes: [] };
+  }
 
   if (diagram.kind !== 'graph' || diagram.nodes.length === 0) {
     return { diagnostics, shapes: [] };
@@ -183,7 +189,7 @@ export const mapSource = (
         opacity: edge.invisible === true ? 0 : 1,
         parentId: frame.id,
         rotation: 0,
-        route: SOURCE_ROUTE,
+        route: routeOf(diagram),
         start: heads.start,
         style: edgeStyle(style, edge),
         ...(edge.label === undefined ? {} : { text: edge.label }),

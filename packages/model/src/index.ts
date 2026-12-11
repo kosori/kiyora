@@ -105,6 +105,7 @@ export {
   boardIssues,
   parseBoard,
 } from './board/validate';
+export { diagnoseSource } from './bridge/diagnose';
 export { mapSource, SOURCE_INSET, type SourceMapping } from './bridge/mapping';
 export {
   type ChartSlice,

@@ -10,9 +10,10 @@ import type { StoreCore } from './store-core';
 
 /**
  * What an apply did: it stamped the frame, it left the board alone because the
- * frame is stale and the caller must ask first, or it named no frame at all.
+ * frame is stale and the caller must ask first, it refused the text because the
+ * source earns an error and stamps nothing, or it named no frame at all.
  */
-export type SourceApply = 'applied' | 'missing' | 'needs-confirm';
+export type SourceApply = 'applied' | 'missing' | 'needs-confirm' | 'rejected';
 
 /** Whether an apply may replace a stale frame without asking. */
 export type SourceApplyOptions = {
@@ -28,7 +29,8 @@ export type SourceCommands = {
    *
    * A stale frame is left untouched unless `force` is set, so a hand edit to a
    * generated shape is never discarded on a keystroke; the caller asks, and
-   * cancelling simply does nothing.
+   * cancelling simply does nothing. A text that stamps nothing and earns an
+   * error is `rejected` the same way: no shapes move, the stored text stays.
    */
   applySource: (
     frameId: string,
@@ -89,6 +91,16 @@ export const createSourceCommands = (core: StoreCore): SourceCommands => ({
     const kept = board.shapes.filter((shape) => !replaced.has(shape.id));
     const mapped = mapSource(text, frame, core.style(), kept);
     const generated = mapped.shapes;
+
+    // An unreadable source stamps nothing and keeps the last good text: the
+    // caller leaves the draft on screen with its diagnostics. An empty source
+    // earns no error, so it still applies and clears what it generated.
+    if (
+      generated.length === 0 &&
+      mapped.diagnostics.some((diagnostic) => diagnostic.severity === 'error')
+    ) {
+      return 'rejected';
+    }
     const updated: FrameShape = {
       ...grownToFit(frame, generated, [...kept, ...generated]),
       source: {

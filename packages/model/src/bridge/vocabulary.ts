@@ -2,6 +2,7 @@ import {
   type Color,
   type Edge,
   type Fill,
+  type GraphDiagram,
   type Group,
   type Node,
   resolveColor,
@@ -109,5 +110,9 @@ export const edgeHeads = (
     : { end: 'arrow', start: 'none' };
 };
 
-/** The grammar's arrows carry no route, so a mapped connector draws straight. */
+/** The route a diagram without an `arrows:` directive draws its connectors. */
 export const SOURCE_ROUTE: Route = 'straight';
+
+/** The route a diagram asks for, or the default when it asks for none. */
+export const routeOf = (diagram: Pick<GraphDiagram, 'arrows'>): Route =>
+  diagram.arrows ?? SOURCE_ROUTE;

@@ -1,0 +1,161 @@
+import {
+  diagnoseSource,
+  type FrameShape,
+  mapSource,
+  parseBoard,
+  SCHEMA_VERSION,
+} from '@kiyora/model';
+import { describe, expect, it } from 'vitest';
+
+const styleOf = {
+  corner: 'sharp',
+  dash: 'solid',
+  fill: 'blue',
+  fillStyle: 'pastel',
+  stroke: 'ink',
+  strokeWidth: 2,
+} as const;
+
+/** A plain frame to stamp into, parsed so the fixture cannot drift from the schema. */
+const frameOf = (): FrameShape => {
+  const [frame] = parseBoard({
+    camera: { x: 0, y: 0, zoom: 1 },
+    createdAt: 1_700_000_000_000,
+    deck: [],
+    id: 'board-1',
+    schemaVersion: SCHEMA_VERSION,
+    settings: { theme: 'light' },
+    shapes: [
+      {
+        clip: true,
+        h: 300,
+        id: 'frame-1',
+        kind: 'frame',
+        locked: false,
+        opacity: 1,
+        parentId: null,
+        rotation: 0,
+        style: styleOf,
+        variant: 'plain',
+        w: 400,
+        x: 100,
+        y: 100,
+      },
+    ],
+    title: 'Source',
+    updatedAt: 1_700_000_000_000,
+  }).shapes;
+
+  if (frame?.kind !== 'frame') {
+    throw new Error('the fixture is not a frame');
+  }
+
+  return frame;
+};
+
+/** The messages a source earns, in the order it earns them. */
+const messagesOf = (source: string): string[] =>
+  diagnoseSource(source).map((diagnostic) => diagnostic.message);
+
+/** Whether a source stamps any shapes through the bridge. */
+const stamps = (source: string): boolean =>
+  mapSource(source, frameOf(), styleOf, []).shapes.length > 0;
+
+describe('diagnosing a source', () => {
+  it('leaves a plain node name clean, however mouldable', () => {
+    expect(diagnoseSource('Cache')).toEqual([]);
+    expect(messagesOf('Cache')).not.toContain(
+      expect.stringContaining('did you mean')
+    );
+  });
+
+  it('warns on a first word that almost names a family, and says it was drawn as a node', () => {
+    const [diagnostic] = diagnoseSource('sequenc\nA -> B');
+
+    expect(diagnostic?.code).toBe('unsupported-family');
+    expect(diagnostic?.severity).toBe('warning');
+    expect(diagnostic?.message).toBe(
+      'unknown family "sequenc" — did you mean sequence? It is drawn as a node.'
+    );
+    expect(diagnostic?.span.start).toEqual({ column: 1, line: 1 });
+    // A warning is not a refusal: the node it became still stamps.
+    expect(stamps('sequenc\nA -> B')).toBe(true);
+  });
+
+  it('refuses sequence, class and mindmap sources as not drawn yet, and stamps nothing', () => {
+    expect(messagesOf('sequence\nA -> B')).toContain(
+      "Sequence diagrams aren't drawn yet"
+    );
+    expect(messagesOf('class\nUsers')).toContain(
+      "Class diagrams aren't drawn yet"
+    );
+    expect(messagesOf('mindmap\n- Root')).toContain(
+      "Mindmap diagrams aren't drawn yet"
+    );
+    expect(stamps('sequence\nA -> B')).toBe(false);
+    expect(stamps('class\nUsers')).toBe(false);
+    expect(stamps('mindmap\n- Root')).toBe(false);
+  });
+
+  it('spans the not-drawn error at the header line, titles above it skipped', () => {
+    const [diagnostic] = diagnoseSource('title Flow\nsequence\nA -> B');
+
+    expect(diagnostic?.message).toBe("Sequence diagrams aren't drawn yet");
+    expect(diagnostic?.span.start.line).toBe(2);
+  });
+
+  it('refuses a standalone or unsupported family with one diagnostic only', () => {
+    for (const family of ['chart', 'gantt', 'wireframe']) {
+      const diagnostics = diagnoseSource(`${family}\nBox`);
+
+      expect(diagnostics).toHaveLength(1);
+      expect(diagnostics[0]?.code).toBe('unsupported-family');
+      expect(diagnostics[0]?.severity).toBe('error');
+      expect(diagnostics[0]?.message).toBe(`unsupported family "${family}"`);
+      expect(diagnostics[0]?.span.start.line).toBe(1);
+      expect(stamps(`${family}\nBox`)).toBe(false);
+    }
+  });
+
+  it('refuses a Mermaid header as Mermaid, in its own words', () => {
+    const diagnostics = diagnoseSource('sequenceDiagram\nA->>B');
+
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toBe(
+      "Mermaid sequenceDiagram diagrams aren't supported yet"
+    );
+    expect(stamps('sequenceDiagram\nA->>B')).toBe(false);
+  });
+
+  it('refuses graph and flowchart only with a Mermaid direction', () => {
+    expect(messagesOf('graph TD\nA-->B')).toEqual([
+      "Mermaid graph diagrams aren't supported yet",
+    ]);
+    expect(messagesOf('flowchart LR\nA-->B')).toEqual([
+      "Mermaid flowchart diagrams aren't supported yet",
+    ]);
+    expect(stamps('graph TD\nA-->B')).toBe(false);
+    // Bare, both words are native Kiyora headers.
+    expect(diagnoseSource('flowchart\nA -> B')).toEqual([]);
+    expect(diagnoseSource('graph\nA -> B')).toEqual([]);
+    expect(stamps('flowchart\nA -> B')).toBe(true);
+  });
+
+  it('sorts diagnostics by span, parser and synthesized together', () => {
+    const diagnostics = diagnoseSource('sequenc\n->');
+
+    expect(diagnostics.map((diagnostic) => diagnostic.span.start.line)).toEqual(
+      [1, 2]
+    );
+    expect(diagnostics[0]?.severity).toBe('warning');
+    expect(diagnostics[1]?.severity).toBe('error');
+    expect(diagnostics[1]?.message).toBe('edge needs both ends');
+  });
+
+  it('keeps parser warnings on a graph that still stamps', () => {
+    expect(messagesOf('Box [wobble]')).toEqual([
+      expect.stringContaining('unknown attribute "wobble"'),
+    ]);
+    expect(stamps('Box [wobble]')).toBe(true);
+  });
+});

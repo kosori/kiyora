@@ -1,7 +1,7 @@
 import { parseAttrs } from './attributes';
 import { splitTrailingAttrs, stripComment, unquote } from './scan';
 import type { Diagnostic, MindMapBranch, ParseResult } from './types';
-import { slugify } from './vocab';
+import { slugify, uniqueId } from './vocab';
 
 const BRACKET_DELIMITER_OFFSET = 2;
 
@@ -82,7 +82,14 @@ export function parseMindmap(
 			const key = meta[1].toLowerCase();
 			const rawVal = meta[2].trim();
 			if (key === 'title') {
-				if (!title) {
+				if (title) {
+					diagnostics.push({
+						code: 'attribute-ignored',
+						message: 'duplicate title ignored',
+						severity: 'warning',
+						span: createSpan(lineNo, 1, trimmedLine.length),
+					});
+				} else {
 					title = unquote(rawVal);
 				}
 				continue;
@@ -153,6 +160,7 @@ export function parseMindmap(
 	};
 
 	let branchId = 0;
+	const usedIds = new Set([root.id]);
 	const stack: { children: MindMapBranch[]; indent: number }[] = [];
 	stack.push({ children: root.children, indent: -1 });
 
@@ -162,7 +170,7 @@ export function parseMindmap(
 			children: [],
 			color: branchItem.attrs.color,
 			fill: branchItem.attrs.fill,
-			id: slugify(branchItem.label) || `b${branchId}`,
+			id: uniqueId(slugify(branchItem.label) || `b${branchId}`, usedIds),
 			label: branchItem.label,
 			span: createSpan(
 				branchItem.span.line,

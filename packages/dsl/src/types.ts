@@ -122,6 +122,7 @@ export type LegendEntry = {
 
 /** A graph-family diagram: nodes, edges, groups, and diagram-level settings. */
 export type GraphDiagram = {
+	arrows?: 'curved' | 'elbow' | 'straight';
 	direction?: 'right' | 'down' | 'left' | 'up';
 	edges: Edge[];
 	groups: Group[];
@@ -145,6 +146,7 @@ export type Actor = {
 
 /** A communication between actors in a sequence diagram. */
 export type Message = {
+	bidirectional?: boolean;
 	dashed?: boolean;
 	from: string;
 	label?: string;

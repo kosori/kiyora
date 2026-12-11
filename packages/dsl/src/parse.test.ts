@@ -434,7 +434,7 @@ B -> C
 		}
 	});
 
-	test('ignores reverse, bidirectional arrows, and chained multi-hop messages in sequence diagrams', () => {
+	test('swaps reverse sequence arrows, marks bidirectional ones, and splits chained messages per hop', () => {
 		const source = `sequence
 A <- B: pull
 A <-- B: reply
@@ -445,8 +445,97 @@ A -> B -> C: multi
 		const result = parse(source);
 		expect(result.diagnostics).toEqual([]);
 		if (result.diagram.kind === 'sequence') {
-			expect(result.diagram.messages).toEqual([]);
-			expect(result.diagram.actors).toEqual([]);
+			expect(result.diagram.actors.map((a) => a.id)).toEqual(['a', 'b', 'c']);
+			expect(result.diagram.messages).toMatchObject([
+				{ from: 'b', label: 'pull', to: 'a' },
+				{ dashed: true, from: 'b', label: 'reply', to: 'a' },
+				{ bidirectional: true, from: 'a', label: 'sync', to: 'b' },
+				{ bidirectional: true, from: 'a', label: 'sync2', to: 'b' },
+				{ from: 'a', label: 'multi', to: 'b' },
+				{ from: 'b', label: 'multi', to: 'c' },
+			]);
+			expect(result.diagram.messages[0]?.bidirectional).toBeUndefined();
+			expect(result.diagram.messages[4]?.bidirectional).toBeUndefined();
+		}
+	});
+
+	test('keeps the first title in a graph and warns on the second, word and keyed alike', () => {
+		const word = parse('title First\ntitle Second\nA');
+		const keyed = parse('title First\ntitle: Second\nA');
+
+		for (const result of [word, keyed]) {
+			expect(result.diagram.kind).toBe('graph');
+			if (result.diagram.kind === 'graph') {
+				expect(result.diagram.title).toBe('First');
+				expect(result.diagram.nodes.map((n) => n.label)).toEqual(['A']);
+			}
+			expect(result.diagnostics).toMatchObject([
+				{
+					code: 'attribute-ignored',
+					message: 'duplicate title ignored',
+					severity: 'warning',
+				},
+			]);
+		}
+	});
+
+	test('keeps the first title in sequence, class and mindmap diagrams, warning on the second', () => {
+		const sequence = parse('sequence\ntitle First\ntitle Second\nA -> B');
+		const klass = parse('class\ntitle First\ntitle Second\ntable Users {\n}');
+		const mindmap = parse('mindmap\ntitle First\ntitle Second\n- Root');
+
+		for (const result of [sequence, klass, mindmap]) {
+			expect(result.diagram.title).toBe('First');
+			expect(result.diagnostics).toMatchObject([
+				{
+					code: 'attribute-ignored',
+					message: 'duplicate title ignored',
+					severity: 'warning',
+				},
+			]);
+		}
+	});
+
+	test('reads the arrows directive in word and keyed form, warning on an unknown route', () => {
+		const word = parse('arrows elbow\nA -> B');
+		const keyed = parse('arrows: curved\nA -> B');
+		const unknown = parse('arrows: wobbly\nA -> B');
+
+		expect(word.diagram.kind).toBe('graph');
+		if (word.diagram.kind === 'graph') {
+			expect(word.diagram.arrows).toBe('elbow');
+			expect(word.diagram.nodes.map((n) => n.label)).toEqual(['A', 'B']);
+		}
+		expect(word.diagnostics).toEqual([]);
+		if (keyed.diagram.kind === 'graph') {
+			expect(keyed.diagram.arrows).toBe('curved');
+		}
+		expect(keyed.diagnostics).toEqual([]);
+		if (unknown.diagram.kind === 'graph') {
+			expect(unknown.diagram.arrows).toBeUndefined();
+		}
+		expect(unknown.diagnostics).toMatchObject([
+			{ code: 'unknown-attribute', severity: 'warning' },
+		]);
+	});
+
+	test('gives duplicate mindmap labels distinct branch ids', () => {
+		const result = parse('mindmap\nRoot\n- Same\n- Same\n  - Same');
+
+		expect(result.diagram.kind).toBe('mindmap');
+		if (result.diagram.kind === 'mindmap') {
+			const ids: string[] = [];
+			const walk = (branch: typeof result.diagram.root): void => {
+				ids.push(branch.id);
+				branch.children.forEach(walk);
+			};
+			walk(result.diagram.root);
+			expect(new Set(ids).size).toBe(ids.length);
+			expect(result.diagram.root.children.map((c) => c.label)).toEqual([
+				'Same',
+				'Same',
+			]);
+			expect(result.diagram.root.children[1]?.children[0]?.label).toBe('Same');
 		}
 	});
 

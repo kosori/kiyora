@@ -196,13 +196,31 @@ export function parseClass(source: string): ParseResult {
 		}
 
 		const titleWord = /^title\s+(\S.*)$/i.exec(rawLine);
-		if (titleWord && !title) {
-			title = unquote(titleWord[1]?.trim() ?? '');
+		if (titleWord) {
+			if (title) {
+				state.diagnostics.push({
+					code: 'attribute-ignored',
+					message: 'duplicate title ignored',
+					severity: 'warning',
+					span: lineSpan,
+				});
+			} else {
+				title = unquote(titleWord[1]?.trim() ?? '');
+			}
 			continue;
 		}
 		const keyedTitle = /^title\s*:\s*(.+)$/i.exec(rawLine);
-		if (keyedTitle && !title) {
-			title = unquote(keyedTitle[1]?.trim() ?? '');
+		if (keyedTitle) {
+			if (title) {
+				state.diagnostics.push({
+					code: 'attribute-ignored',
+					message: 'duplicate title ignored',
+					severity: 'warning',
+					span: lineSpan,
+				});
+			} else {
+				title = unquote(keyedTitle[1]?.trim() ?? '');
+			}
 			continue;
 		}
 
