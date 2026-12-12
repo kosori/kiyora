@@ -5,7 +5,7 @@ import { useBoard, useEditor, useView } from '@kiyora/editor/react';
 import {
   CODE_FONT_FAMILY,
   caretInCode,
-  connectorLabelPoint,
+  connectorRouteMidpoint,
   DEFAULT_TEXT_STYLE,
   fitSticky,
   type Measurer,
@@ -137,7 +137,7 @@ export const TextEditor = ({ cell, shapeId, onDone, measure }: Props) => {
       ? fitSticky({ ...shape, text: value }, measure)
       : shape);
   const at = label
-    ? toScreen(camera, connectorLabelPoint(shape, board.shapes))
+    ? toScreen(camera, connectorRouteMidpoint(shape, board.shapes))
     : toScreen(camera, { x: box.x, y: box.y });
   const width = (label ? 160 : box.w) * camera.zoom;
   const height =

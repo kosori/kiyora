@@ -5,11 +5,15 @@ import {
   type ConnectorShape,
   connectorInk,
   connectorPath,
+  connectorRouteMidpoint,
+  type Measurer,
+  paintBoard,
   parseBoard,
   ROUTES,
   resolveConnector,
   SCHEMA_VERSION,
   type Shape,
+  TEXT_ASCENT,
 } from '@kiyora/model';
 import { describe, expect, it } from 'vitest';
 
@@ -247,5 +251,69 @@ describe('heads, chosen per end', () => {
     const ink = connectorInk(connector({ end: 'none', start: 'none' }), shapes);
 
     expect(heads(ink)).toEqual([]);
+  });
+});
+
+/** A deterministic measurer: every character is half the run's size wide. */
+const fake: Measurer = (run) => run.text.length * run.size * 0.5;
+
+describe('a connector label chip', () => {
+  const labelled = board([
+    rectangle({ id: 'a', x: 0, y: 0 }),
+    rectangle({ id: 'b', x: 300, y: 0 }),
+    connector({ text: 'flows' }),
+  ]);
+  const midpoint = connectorRouteMidpoint(
+    connector({ text: 'flows' }),
+    labelled.shapes
+  );
+
+  const centreOf = (d: string): { x: number; y: number } => {
+    const values = (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+    const xs = values.filter((_value, index) => index % 2 === 0);
+    const ys = values.filter((_value, index) => index % 2 === 1);
+
+    return {
+      x: (Math.min(...xs) + Math.max(...xs)) / 2,
+      y: (Math.min(...ys) + Math.max(...ys)) / 2,
+    };
+  };
+
+  it('sits the measured label on the line, on a canvas chip drawn over it', () => {
+    const paint = paintBoard(labelled, { measure: fake, theme: 'light' });
+    const child = paint.children.find((node) => node.shapeId === 'connector-1');
+    const [line] = child?.text ?? [];
+
+    expect(midpoint).toEqual({ x: 200, y: 30 });
+    expect(child?.paths).toHaveLength(3);
+    expect(child?.paths[2]).toMatchObject({
+      fill: '#ffffff',
+      stroke: 'none',
+    });
+
+    const centre = centreOf(child?.paths[2]?.d ?? '');
+    expect(centre.x).toBeCloseTo(midpoint.x, 5);
+    expect(centre.y).toBeCloseTo(midpoint.y, 5);
+    expect(line?.x).toBe(midpoint.x);
+    expect(line?.y).toBeCloseTo(
+      midpoint.y + (line?.size ?? 0) * TEXT_ASCENT * 0.5,
+      5
+    );
+  });
+
+  it('keeps the lifted label and draws no chip without a measurer', () => {
+    const paint = paintBoard(labelled, { theme: 'light' });
+    const child = paint.children.find((node) => node.shapeId === 'connector-1');
+    const [line] = child?.text ?? [];
+
+    expect(child?.paths).toHaveLength(2);
+    expect(child?.paths.some((path) => path.fill === '#ffffff')).toBe(false);
+    expect(line?.x).toBe(midpoint.x);
+    expect(line?.y).toBeCloseTo(
+      midpoint.y -
+        (line?.size ?? 0) * 0.9 +
+        (line?.size ?? 0) * TEXT_ASCENT * 0.5,
+      5
+    );
   });
 });

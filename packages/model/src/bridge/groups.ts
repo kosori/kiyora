@@ -3,7 +3,7 @@ import type { GroupShape } from '../board/schema';
 import type { Style } from '../board/shape-base';
 import { nextId } from '../deck';
 import type { Bounds } from '../paint/figures';
-import { groupStyle } from './vocabulary';
+import { GROUP_CYCLE, groupStyle } from './vocabulary';
 
 /** The gap a grouped diagram keeps, so a labelled group's padded container stays inside the frame. */
 export const GROUP_INSET = 48;
@@ -62,8 +62,14 @@ export const stampGroups = (
   }));
   const ids = new Map(entries.map((entry) => [entry.group.id, entry.id]));
 
+  const siblingCounts = new Map<string, number>();
   const groups: GroupShape[] = entries.map(({ group, id }) => {
     const box = boxes.get(group.id) ?? fallbackBox(frame);
+    const parentKey = group.parent ?? frame.id;
+    const siblingIndex = siblingCounts.get(parentKey) ?? 0;
+    siblingCounts.set(parentKey, siblingIndex + 1);
+    const colour =
+      group.color ?? GROUP_CYCLE[siblingIndex % GROUP_CYCLE.length];
 
     return {
       h: box.h,
@@ -76,7 +82,7 @@ export const stampGroups = (
           ? frame.id
           : (ids.get(group.parent) ?? frame.id),
       rotation: 0,
-      style: groupStyle(style, group),
+      style: groupStyle(style, group, colour),
       ...(group.label ? { text: group.label } : {}),
       w: box.w,
       x: box.x,

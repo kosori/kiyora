@@ -138,6 +138,17 @@ const pointAlong = (points: readonly Point[], at: number): Point => {
   return points.at(-1) ?? { x: 0, y: 0 };
 };
 
+const midpointOf = (points: readonly Point[]): Point => pointAlong(points, 0.5);
+
+/** The point on a connector's route at its middle, on the line itself. */
+export const connectorRouteMidpoint = (
+  connector: ConnectorShape,
+  shapes: readonly Shape[]
+): Point =>
+  midpointOf(
+    connectorPoints(connector.route, resolveConnector(connector, shapes))
+  );
+
 /** The point a connector's label sits at: the middle of its route, lifted clear. */
 export const connectorLabelPoint = (
   connector: ConnectorShape,
@@ -145,7 +156,7 @@ export const connectorLabelPoint = (
 ): Point => {
   const ends = resolveConnector(connector, shapes);
   const points = connectorPoints(connector.route, ends);
-  const middle = pointAlong(points, 0.5);
+  const middle = midpointOf(points);
   const before = pointAlong(points, 0.49);
   const tangent = { x: middle.x - before.x, y: middle.y - before.y };
   const length = Math.hypot(tangent.x, tangent.y) || 1;

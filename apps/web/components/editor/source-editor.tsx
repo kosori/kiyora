@@ -366,8 +366,8 @@ export const SourceEditor = ({
           id={LIST_ID}
           role='listbox'
           style={{
-            left: `calc(0.5rem + ${caretPos.column}ch)`,
-            top: `calc(0.5rem + ${(caretPos.line + 1) * 20}px)`,
+            left: `min(calc(0.5rem + ${caretPos.column}ch), calc(100% - 9.5rem))`,
+            top: `min(calc(0.5rem + ${(caretPos.line + 1) * 20}px), calc(100% - 10.5rem))`,
           }}
         >
           {popup.items.map((item, index) => (

@@ -1,15 +1,18 @@
 import type { ConnectorShape, Head, Shape } from '../board/schema';
 import { formatNumber } from '../format';
-import { type PaintText, TEXT_ASCENT } from '../text/layout';
-import { parseRuns } from '../text/markdown';
+import { type PaintText, TEXT_ASCENT, TEXT_LINE_HEIGHT } from '../text/layout';
+import { parseRuns, type Run } from '../text/markdown';
 import { DEFAULT_TEXT_STYLE } from '../text/style';
+import type { Measurer } from '../text/wrap';
 import { type ResolvedEnd, resolveConnector } from './connector-end';
 import {
   connectorLabelPoint,
   connectorPath,
   connectorPoints,
+  connectorRouteMidpoint,
   distanceToSegment,
 } from './connector-route';
+import { roundedRect } from './shape-path';
 import type { Point } from './turn';
 
 /**
@@ -32,6 +35,13 @@ export const CONNECTOR_REACH = 6;
 
 /** The size, in board units, a connector's arrowheads are drawn at. */
 export const HEAD_SIZE = 12;
+
+/** The room, in board units, a label chip keeps around its words, across and down. */
+const LABEL_CHIP_PAD_X = 8;
+const LABEL_CHIP_PAD_Y = 3;
+
+/** The corner radius, in board units, a label chip is drawn with. */
+const LABEL_CHIP_RADIUS = 2;
 
 const formatPoint = (point: Point): string =>
   `${formatNumber(point.x)} ${formatNumber(point.y)}`;
@@ -201,33 +211,85 @@ export const connectorInk = (
   return ink;
 };
 
-/** The label a connector carries, placed on its route and drawn in `fill`. */
+/** The paint a connector's label carries: its chip when measured, and its words. */
+export type ConnectorLabel = {
+  chip?: string;
+  text: PaintText[];
+};
+
+/**
+ * The rounded rect a measured label sits on: centred at `at`, sized to the
+ * runs `measure` widths plus the chip's own padding. The painter fills it with
+ * the canvas colour, so the line breaks behind the words instead of through
+ * them.
+ */
+const labelChip = (
+  at: Point,
+  runs: readonly Run[],
+  size: number,
+  measure: Measurer
+): string => {
+  const textW = runs.reduce(
+    (sum, run) =>
+      sum +
+      measure({
+        bold: run.bold,
+        code: run.code,
+        italic: run.italic,
+        size,
+        text: run.text,
+      }),
+    0
+  );
+  const w = textW + LABEL_CHIP_PAD_X * 2;
+  const h = size * TEXT_LINE_HEIGHT + LABEL_CHIP_PAD_Y * 2;
+
+  return roundedRect(
+    { h, rotation: 0, w, x: at.x - w / 2, y: at.y - h / 2 },
+    LABEL_CHIP_RADIUS
+  );
+};
+
+/**
+ * The label a connector carries, drawn in `fill`. Measured, it sits on the
+ * line itself, on a canvas-coloured chip the painter draws behind it;
+ * unmeasured, it keeps the lifted point clear of the line, as it always has.
+ */
 export const connectorLabel = (
   connector: ConnectorShape,
   shapes: readonly Shape[],
-  fill: string
-): PaintText[] => {
+  fill: string,
+  measure?: Measurer
+): ConnectorLabel => {
   const source = connector.text;
   if (source === undefined || source === '') {
-    return [];
+    return { text: [] };
   }
   const style = connector.textStyle ?? DEFAULT_TEXT_STYLE;
   const runs = parseRuns(source);
   if (runs.length === 0) {
-    return [];
+    return { text: [] };
   }
-  const at = connectorLabelPoint(connector, shapes);
+  const at =
+    measure === undefined
+      ? connectorLabelPoint(connector, shapes)
+      : connectorRouteMidpoint(connector, shapes);
 
-  return [
-    {
-      align: 'center',
-      fill,
-      runs,
-      size: style.size,
-      x: at.x,
-      y: at.y + style.size * TEXT_ASCENT * 0.5,
-    },
-  ];
+  return {
+    ...(measure === undefined
+      ? {}
+      : { chip: labelChip(at, runs, style.size, measure) }),
+    text: [
+      {
+        align: 'center',
+        fill,
+        runs,
+        size: style.size,
+        x: at.x,
+        y: at.y + style.size * TEXT_ASCENT * 0.5,
+      },
+    ],
+  };
 };
 
 /** Whether a board point lands on a connector's line, within `reach`. */

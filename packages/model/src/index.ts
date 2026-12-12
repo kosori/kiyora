@@ -214,10 +214,12 @@ export {
   connectorLabelPoint,
   connectorPath,
   connectorPoints,
+  connectorRouteMidpoint,
 } from './paint/connector-route';
 export {
   CONNECTOR_REACH,
   type ConnectorInk,
+  type ConnectorLabel,
   connectorAt,
   connectorInk,
   connectorLabel,

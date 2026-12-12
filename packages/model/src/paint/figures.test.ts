@@ -182,7 +182,7 @@ describe('the figure vocabulary', () => {
     const paint = paintShape(figure('queue'), { theme: 'light' });
 
     expect(paint.paths[1]).toEqual({
-      d: 'M 60 0 C 38.4 0 21.6 17.6 21.6 40 C 21.6 62.4 38.4 80 60 80',
+      d: 'M 60 0 C 38.4 0 36 17.6 36 40 C 36 62.4 38.4 80 60 80',
       fill: 'none',
       stroke: '#1e1e1e',
       strokeWidth: 2,

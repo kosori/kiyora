@@ -254,8 +254,8 @@ export const DIAGRAM_GEOMETRY = {
     strokeOnly(
       [
         moveTo(shape, [0.5, 0]),
-        curveTo(shape, [0.32, 0], [0.18, 0.22], [0.18, 0.5]),
-        curveTo(shape, [0.18, 0.78], [0.32, 1], [0.5, 1]),
+        curveTo(shape, [0.32, 0], [0.3, 0.22], [0.3, 0.5]),
+        curveTo(shape, [0.3, 0.78], [0.32, 1], [0.5, 1]),
       ].join(' ')
     ),
   ],

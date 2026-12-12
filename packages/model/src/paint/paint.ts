@@ -35,7 +35,7 @@ import { paintGroupContainer } from './group-container';
 import { paintIconBadge } from './icon-badge';
 import { type PaintImage, paintImage } from './image';
 import { highlightersFirst, paintInk } from './ink';
-import { FOREGROUND, paintColour, type Theme } from './palette';
+import { CANVAS_ENTRY, FOREGROUND, paintColour, type Theme } from './palette';
 import { paintTable } from './table';
 
 /** One path a renderer draws, in board coordinates. */
@@ -234,16 +234,25 @@ const paintConnector = (
     stroke,
     strokeWidth: shape.style.strokeWidth,
   }));
-  const text = connectorLabel(
+  const label = connectorLabel(
     shape,
     shapes,
-    paintColour(FOREGROUND, context.theme, shape.opacity)
+    paintColour(FOREGROUND, context.theme, shape.opacity),
+    context.measure
   );
+
+  if (label.chip !== undefined) {
+    paths.push({
+      d: label.chip,
+      fill: CANVAS_ENTRY[context.theme],
+      stroke: 'none',
+    });
+  }
 
   return {
     children: [],
     paths,
-    ...(text.length === 0 ? {} : { text }),
+    ...(label.text.length === 0 ? {} : { text: label.text }),
   };
 };
 

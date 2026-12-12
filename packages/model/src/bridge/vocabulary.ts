@@ -154,13 +154,31 @@ export const nodeStyle = (
   fillStyle: fillOf(node.fill, base.fillStyle),
 });
 
-/** The style a source group wears: its colour token over the frame's style. */
+/**
+ * The colours a group with no colour of its own cycles through by sibling
+ * order: the first group under a parent wears blue, the next yellow, and so on
+ * around the cycle. The order is authored here; the tokens are Kiyora's own
+ * palette colours.
+ */
+export const GROUP_CYCLE = [
+  'blue',
+  'yellow',
+  'green',
+  'violet',
+  'orange',
+] as const;
+
+/**
+ * The style a source group wears: its colour token over the frame's style, or
+ * the cycle colour its sibling order earned it when it authorises none.
+ */
 export const groupStyle = (
   base: Style,
-  group: Pick<Group, 'color'>
+  group: Pick<Group, 'color'>,
+  colour?: Color
 ): Style => ({
   ...base,
-  fill: colourOf(group.color, base.fill),
+  fill: colourOf(group.color ?? colour, base.fill),
 });
 
 /** The style a source edge wears: its colour and dash over the frame's style. */
