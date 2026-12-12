@@ -580,7 +580,7 @@ describe('mapping a source onto a frame', () => {
     const end = stamp('statemachine\nIdle -> [*]');
     expect(named(start, '[*]').kind).toBe('circle');
     expect(named(end, '[*]').kind).toBe('double-circle');
-    expect(named(start, 'Idle').kind).toBe('rectangle');
+    expect(named(start, 'Idle').kind).toBe('stadium');
   });
 
   it('widens a graph node to its measured label only when handed a measurer', () => {

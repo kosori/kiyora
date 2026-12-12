@@ -8,11 +8,12 @@
  * nearest Kiyora palette hue.
  */
 
-/** Canonical shape names (57). */
+/** Canonical shape names (58). */
 export const SHAPES = [
 	'rectangle',
 	'ellipse',
 	'circle',
+	'stadium',
 	'diamond',
 	'cylinder',
 	'queue',

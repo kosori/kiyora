@@ -33,6 +33,7 @@ import {
 describe('shapes', () => {
 	test('canonical shapes resolve to themselves, case-insensitively', () => {
 		expect(resolveShape('rectangle')).toBe('rectangle');
+		expect(resolveShape('stadium')).toBe('stadium');
 		expect(resolveShape('Cylinder')).toBe('cylinder');
 		expect(resolveShape('DOUBLE-CIRCLE')).toBe('double-circle');
 	});

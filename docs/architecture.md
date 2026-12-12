@@ -64,7 +64,7 @@ dsl  ←  model  ←  editor  ←  apps/web
 
 ```ts
 type Board = {
-  schemaVersion: 5                                   // migrations bump this
+  schemaVersion: 6                                   // migrations bump this
   id: string
   title: string
   createdAt: number
@@ -90,7 +90,7 @@ type ShapeBase = {
 }
 
 type Shape =
-  | ShapeBase & { kind: FigureKind }                                     // 56 figures
+  | ShapeBase & { kind: FigureKind }                                     // 57 figures
   | ShapeBase & { kind: 'text' }
   | ShapeBase & { kind: 'sticky' }
   | ShapeBase & { kind: 'frame'; variant: FrameVariant; clip: boolean }

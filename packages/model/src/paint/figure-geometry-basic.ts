@@ -313,6 +313,10 @@ export const BASIC_GEOMETRY = {
     ),
   ],
 
+  stadium: (shape) => [
+    solid(roundedRect(shape, Math.min(shape.w, shape.h) / 2)),
+  ],
+
   star: (shape) => [solid(polygon(shape, starPoints()))],
 
   trapezoid: (shape) => [

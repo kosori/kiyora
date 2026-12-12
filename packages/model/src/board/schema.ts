@@ -7,7 +7,7 @@ import { shapeBaseSchema } from './shape-base';
 import { tableSchema } from './table';
 
 /** The board's schema version. A migration bumps it. */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 /**
  * The figure kinds: every shape the grammar names, less the ones a dedicated

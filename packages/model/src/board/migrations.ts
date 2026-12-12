@@ -20,8 +20,9 @@ export type Migration = {
  * unchanged, so the marker is the whole migration: version 0 is the board
  * saved before the marker existed, version 2 adds only an optional Source on a
  * frame and the group kind, version 3 adds only the icon kind, version 4
- * adds only an optional badge on a figure and the open-chevron head, and
- * version 5 adds only an optional offset on an anchor and the staircase route
+ * adds only an optional badge on a figure and the open-chevron head, version 5
+ * adds only an optional offset on an anchor and the staircase route, and
+ * version 6 adds only the stadium figure kind
  * — each additive, and none of them needs a value stamped onto an old board.
  * The fixtures beside this file are the payloads on either side.
  */
@@ -45,6 +46,7 @@ export const MIGRATIONS: readonly Migration[] = [
   stampVersion(2),
   stampVersion(3),
   stampVersion(4),
+  stampVersion(5),
 ];
 
 /** What happened when a payload met the migration chain. */

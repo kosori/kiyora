@@ -178,6 +178,18 @@ describe('the figure vocabulary', () => {
     }
   );
 
+  it('draws the stadium as a rounded rect at half the shorter side', () => {
+    const paint = paintShape(figure('stadium'), { theme: 'light' });
+
+    expect(paint.paths).toHaveLength(1);
+    expect(paint.paths[0]).toEqual({
+      d: 'M 40 0 L 80 0 C 102.091 0 120 17.909 120 40 L 120 40 C 120 62.091 102.091 80 80 80 L 40 80 C 17.909 80 0 62.091 0 40 L 0 40 C 0 17.909 17.909 0 40 0',
+      fill: '#1971c2',
+      stroke: '#1e1e1e',
+      strokeWidth: 2,
+    });
+  });
+
   it('draws the queue as a horizontal cylinder with stroke-only rims', () => {
     const paint = paintShape(figure('queue'), { theme: 'light' });
 

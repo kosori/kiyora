@@ -680,10 +680,7 @@ function buildDiagram(state: GraphState): {
 			continue;
 		}
 
-		if (!node.shape) {
-			node.shape = 'rectangle';
-			node.corner ??= 'rounded';
-		}
+		node.shape ??= 'stadium';
 	}
 	if (state.defaultFill) {
 		for (const node of state.nodes) {

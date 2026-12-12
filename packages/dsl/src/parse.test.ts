@@ -223,24 +223,27 @@ describe('parse', () => {
 		expect(node?.color).toBe('red');
 	});
 
-	test('statemachine diagram defaults nodes without explicit shape to rounded rectangles', () => {
+	test('statemachine diagram defaults nodes without explicit shape to stadiums', () => {
 		const result = parse(
-			'statemachine\nStateA -> StateB\nExplicit [diamond]\n'
+			'statemachine\nStateA -> StateB\nExplicit [diamond]\nBoxed [rectangle]\n'
 		);
 		assertGraph(result.diagram);
 
 		const stateA = result.diagram.nodes.find((n) => n.id === 'statea');
 		const stateB = result.diagram.nodes.find((n) => n.id === 'stateb');
 		const explicit = result.diagram.nodes.find((n) => n.id === 'explicit');
+		const boxed = result.diagram.nodes.find((n) => n.id === 'boxed');
 
-		expect(stateA?.shape).toBe('rectangle');
-		expect(stateA?.corner).toBe('rounded');
+		expect(stateA?.shape).toBe('stadium');
+		expect(stateA?.corner).toBeUndefined();
 
-		expect(stateB?.shape).toBe('rectangle');
-		expect(stateB?.corner).toBe('rounded');
+		expect(stateB?.shape).toBe('stadium');
+		expect(stateB?.corner).toBeUndefined();
 
 		expect(explicit?.shape).toBe('diamond');
 		expect(explicit?.corner).toBeUndefined();
+
+		expect(boxed?.shape).toBe('rectangle');
 	});
 
 	const findAsteriskNode = (diagram: GraphDiagram) =>

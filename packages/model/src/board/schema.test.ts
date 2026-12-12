@@ -463,13 +463,14 @@ describe('rejecting a board', () => {
   });
 
   it('accepts every figure the grammar names, not just a rectangle', () => {
-    const issues = boardIssues(
-      board({
-        shapes: [shape({ kind: 'hexagon' }), shape({ id: 'b', kind: 'cloud' })],
-      })
-    );
+    const authored = [
+      shape({ kind: 'hexagon' }),
+      shape({ id: 'b', kind: 'cloud' }),
+      shape({ id: 'c', kind: 'stadium' }),
+    ];
 
-    expect(issues).toEqual([]);
+    expect(boardIssues(board({ shapes: authored }))).toEqual([]);
+    expect(parseBoard(board({ shapes: authored })).shapes).toEqual(authored);
   });
 
   it('names every missing part of a board', () => {
