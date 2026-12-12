@@ -385,7 +385,7 @@ export const CodePanel = ({
         </p>
       ) : null}
       <CodeStaleDialog
-        confirmLabel={clearMode ? 'Clear anyway' : 'Apply anyway'}
+        confirmLabel={clearMode ? 'Clear diagram' : 'Use code version'}
         label={label}
         onCancel={cancelConfirm}
         onConfirm={confirmApply}

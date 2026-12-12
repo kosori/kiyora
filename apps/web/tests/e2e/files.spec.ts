@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { LIBRARY_KEY } from '@kiyora/editor';
+import { SCHEMA_VERSION } from '@kiyora/model';
 import { clickMenuItem, openBoardMenu } from '../fixtures/chrome';
 import {
   boardFileBytes,
@@ -302,7 +303,7 @@ test('an invalid or over-cap file says why and adds nothing', async ({
     page,
     'board',
     'future.kyr.json',
-    JSON.stringify({ ...legacy, schemaVersion: 4 })
+    JSON.stringify({ ...legacy, schemaVersion: SCHEMA_VERSION + 1 })
   );
   await expect(page.getByTestId('file-error')).toContainText(/schemaVersion/);
 
@@ -349,7 +350,7 @@ test('a board saved before this build imports and saves as the newest version', 
   await expect(legacyShape).toHaveAttribute('stroke', '#1e1e1e');
 
   const saved = JSON.parse(await saveFile(page)) as { schemaVersion: number };
-  expect(saved.schemaVersion).toBe(3);
+  expect(saved.schemaVersion).toBe(SCHEMA_VERSION);
 });
 
 test('a saved file imports at its own id when that id is free, and saves back byte-for-byte', async ({

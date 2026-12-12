@@ -174,7 +174,7 @@ test('the shortcut reference lists the keys that work', async ({ page }) => {
   await expect(dialog).toBeVisible();
 
   const rows = dialog.locator('li');
-  await expect(rows.filter({ hasText: 'Select' })).toContainText('V');
+  await expect(rows.filter({ hasText: 'SelectV' })).toContainText('V');
   await expect(rows.filter({ hasText: 'Rectangle' })).toContainText('R');
   await expect(rows.filter({ hasText: 'Keyboard shortcuts' })).toContainText(
     '?'

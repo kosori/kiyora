@@ -53,7 +53,7 @@ const Annotation = ({ arrow, children, className }: AnnotationProps) => (
 
 /** A keyboard chip: the key and what it picks, set in the chrome's quiet surface. */
 const Chip = ({ children }: { children: ReactNode }) => (
-  <span className='inline-flex h-6 items-center rounded-[6px] bg-[var(--chrome-hover)] px-2 py-[2px] text-[13px] text-muted-foreground shadow-[0_0_0_1px_var(--border)]'>
+  <span className='inline-flex h-6 items-center rounded-[6px] bg-[var(--chrome-hover)] px-2 py-[2px] text-[13px] text-foreground shadow-[0_0_0_1px_var(--border)]'>
     {children}
   </span>
 );

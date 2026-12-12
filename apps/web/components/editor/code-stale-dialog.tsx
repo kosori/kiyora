@@ -47,14 +47,14 @@ export const CodeStaleDialog = ({
 
   return (
     <dialog
-      aria-label='Replace hand edits'
+      aria-label='What you have on the canvas'
       className='m-auto w-80 rounded-lg border border-border bg-background p-6 text-foreground outline-none backdrop:bg-foreground/20'
       data-testid='code-confirm'
       onClose={onCancel}
       ref={dialogRef}
     >
       <h2 className='font-heading font-semibold text-base'>
-        Replace hand edits?
+        What you have on the canvas.
       </h2>
       <p className='mt-2 text-muted-foreground text-xs'>
         {`“${label}” was edited on the canvas. Updating from this code replaces those edits. `}
@@ -67,7 +67,7 @@ export const CodeStaleDialog = ({
           size='sm'
           variant='outline'
         >
-          Cancel
+          Keep canvas
         </Button>
         <Button data-testid='code-confirm-apply' onClick={onConfirm} size='sm'>
           {confirmLabel}

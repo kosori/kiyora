@@ -1,4 +1,5 @@
 import { boardSnapshotKey, LIBRARY_KEY } from '@kiyora/editor';
+import { SCHEMA_VERSION } from '@kiyora/model';
 import { crashPanelKey } from '../../lib/panel-crash';
 import {
   boardStorageKey,
@@ -159,7 +160,7 @@ test('a corrupt board is set aside, and a fresh empty one takes its place', asyn
         }
       }, BOARD_KEY)
     )
-    .toBe(3);
+    .toBe(SCHEMA_VERSION);
 
   await expect(page.getByTestId('canvas')).toHaveAttribute(
     'data-ready',

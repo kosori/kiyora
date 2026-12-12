@@ -1,3 +1,4 @@
+import { SCHEMA_VERSION } from '@kiyora/model';
 import type { Page, Route } from '@playwright/test';
 import { roundedRectPath } from '../e2e/paths';
 import { E2E_BASE_URL } from '../e2e-server';
@@ -222,7 +223,7 @@ test('a stale write shows a conflict and never overwrites the local board', asyn
     deck: [],
     files: {},
     id: LINKED_ID,
-    schemaVersion: 3,
+    schemaVersion: SCHEMA_VERSION,
     settings: { theme: 'light' },
     shapes: [],
     title: 'Remote',

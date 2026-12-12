@@ -114,7 +114,7 @@ const source = (page: Page) => page.getByTestId('code-source');
 
 const panel = (page: Page) => page.getByTestId('code');
 
-const stale = (page: Page) => page.getByTestId('code-stale');
+const stale = (page: Page) => page.getByTestId('code-link');
 
 /** Types a Source and applies it to the selected frame. */
 const apply = async (page: Page, text: string) => {
@@ -146,14 +146,14 @@ test('the cut journey passes with every non-localhost request aborted', async ({
   await expect(clean(page, 'rectangle-1')).toHaveAttribute('fill', 'none');
   await expect(clean(page, 'frame-1')).toHaveAttribute('d', FRAME_BOX);
   await expect(panel(page)).not.toContainText('Pending');
-  await expect(panel(page)).not.toContainText('Stale');
+  await expect(stale(page)).not.toContainText('was edited on the canvas');
 
   // Edit the generated figure by hand: the geometry moves and the frame says
   // it is stale, while the text still matches, so nothing is pending.
   await drag(page, NODE_CENTRE, { x: NODE_CENTRE.x + 40, y: NODE_CENTRE.y });
 
   await expect(clean(page, 'rectangle-1')).toHaveAttribute('d', ONE_NODE_MOVED);
-  await expect(stale(page)).toContainText('Stale');
+  await expect(stale(page)).toContainText('was edited on the canvas');
   await expect(panel(page)).not.toContainText('Pending');
 
   // Applying over a hand edit asks first; confirming replaces the generated
@@ -163,7 +163,7 @@ test('the cut journey passes with every non-localhost request aborted', async ({
   await confirmApply(page);
 
   await expect(clean(page, 'rectangle-1')).toHaveAttribute('d', ONE_NODE);
-  await expect(panel(page)).not.toContainText('Stale');
+  await expect(stale(page)).not.toContainText('was edited on the canvas');
   await expect(source(page)).toHaveValue('Next');
 
   // One undo takes the apply back and with it the stale flag, so the hand edit
@@ -171,12 +171,14 @@ test('the cut journey passes with every non-localhost request aborted', async ({
   await page.getByTestId('undo').click();
 
   await expect(clean(page, 'rectangle-1')).toHaveAttribute('d', ONE_NODE_MOVED);
-  await expect(stale(page)).toContainText('Stale');
+  await expect(stale(page)).toContainText('was edited on the canvas');
   await expect(source(page)).toHaveValue('Box');
 
   // A line the parser cannot read is one diagnostic; the lines around it still
   // apply, and nothing outside the frame moves.
-  await apply(page, UNREADABLE);
+  await source(page).fill(UNREADABLE);
+  await source(page).press('Control+Enter');
+  await source(page).press('Control+Enter');
   await confirmApply(page);
 
   const diagnostics = page.getByTestId('code-diagnostic');
@@ -188,7 +190,7 @@ test('the cut journey passes with every non-localhost request aborted', async ({
   await expect(clean(page, 'rectangle-2')).toHaveAttribute('d', TWO_NODES);
   await expect(clean(page, 'frame-1')).toHaveAttribute('d', GROWN_FRAME_BOX);
   await expect(clean(page, 'starter-rectangle')).toHaveAttribute('d', STARTER);
-  await expect(panel(page)).not.toContainText('Stale');
+  await expect(stale(page)).not.toContainText('was edited on the canvas');
 
   // Export the result as PNG at 2× and cross-check the pixels against the SVG
   // the same board exports, so the number comes from the file, not the button.
