@@ -121,7 +121,7 @@ describe('converting Mermaid', () => {
     );
   });
 
-  it('drops sequence fragments and lifecycle lines with a warning each', () => {
+  it('drops sequence fragments with a warning each, blocks included', () => {
     const converted = convertMermaid(
       'sequenceDiagram\nactivate Alice\nnote over Alice: hi\nloop Daily\nAlice-xBob: nope\nAlice->>Bob: hello\nend'
     );
@@ -129,8 +129,8 @@ describe('converting Mermaid', () => {
     expect(converted?.text).toBe(
       [
         'sequence',
-        '// mermaid-unsupported: activate Alice',
-        '// mermaid-unsupported: note over Alice: hi',
+        'activate Alice',
+        'note over Alice: hi',
         '// mermaid-unsupported: loop Daily',
         '// mermaid-unsupported: Alice-xBob: nope',
         'Alice -> Bob : hello',
@@ -140,15 +140,37 @@ describe('converting Mermaid', () => {
     expect(
       converted?.diagnostics.map((diagnostic) => diagnostic.message)
     ).toEqual([
-      'unsupported statement in Mermaid conversion: activate Alice',
-      'unsupported statement in Mermaid conversion: note over Alice: hi',
       'unsupported statement in Mermaid conversion: loop Daily',
       'unsupported statement in Mermaid conversion: Alice-xBob: nope',
       'unsupported statement in Mermaid conversion: end',
     ]);
     expect(
       converted?.diagnostics.map((diagnostic) => diagnostic.span.start.line)
-    ).toEqual([2, 3, 4, 5, 7]);
+    ).toEqual([4, 5, 7]);
+  });
+
+  it('passes activations and notes through as written, commas and all', () => {
+    const converted = convertMermaid(
+      'sequenceDiagram\nAlice->>Bob: hello\nactivate Bob\nnote right of Bob: hi\nnote over Alice,Bob: both\nBob->>Alice: reply\ndeactivate Bob'
+    );
+
+    expect(converted?.text).toBe(
+      [
+        'sequence',
+        'Alice -> Bob : hello',
+        'activate Bob',
+        'note right of Bob: hi',
+        'note over Alice,Bob: both',
+        'Bob -> Alice : reply',
+        'deactivate Bob',
+      ].join('\n')
+    );
+    expect(converted?.diagnostics).toEqual([]);
+    expect(
+      paintedOf(
+        'sequenceDiagram\nAlice->>Bob: hello\nnote over Alice,Bob: both'
+      )
+    ).toContain('both');
   });
 
   it('paints a converted sequence with its header stamp', () => {

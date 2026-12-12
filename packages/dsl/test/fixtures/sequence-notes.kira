@@ -1,0 +1,5 @@
+sequence
+Alice -> Bob: hello
+note right of Bob: check this
+note over Alice, Bob: both see
+Bob -> Alice: reply

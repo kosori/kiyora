@@ -397,6 +397,115 @@ describe('mapping a sequence source onto a frame', () => {
     expect(unmeasured.map((shape) => shape.h)).toEqual([44, 44]);
   });
 
+  it('stamps an activation as a sharp pastel bar in its actor colour, with no text', () => {
+    const shapes = mapped(
+      'sequence\nAlice -> Bob: hello\nactivate Bob\nBob -> Alice: reply\ndeactivate Bob\nAlice -> Bob: done'
+    );
+    const bars = shapes.filter(
+      (shape) => shape.kind === 'rectangle' && shape.w === 12
+    );
+
+    expect(bars).toHaveLength(1);
+    expect(bars[0]).toMatchObject({
+      h: 32,
+      kind: 'rectangle',
+      parentId: 'frame-1',
+      style: { corner: 'sharp', fill: 'green', fillStyle: 'pastel' },
+      w: 12,
+      x: 478,
+      y: 304,
+    });
+    expect(bars[0]).not.toHaveProperty('text');
+    // Paint order: participants, lifelines, then the bar.
+    expect(shapes.map((shape) => shape.kind)).toEqual([
+      'rectangle',
+      'rectangle',
+      'connector',
+      'connector',
+      'rectangle',
+      'connector',
+      'connector',
+      'connector',
+      'text',
+    ]);
+  });
+
+  it('stamps a note as an auto-fit sticky in the note style, on its own row', () => {
+    const shapes = mapped(
+      'sequence\nAlice -> Bob: hello\nnote right of Bob: check this\nBob -> Alice: reply'
+    );
+    const note = shapes.find((shape) => shape.kind === 'sticky');
+
+    expect(note).toMatchObject({
+      fit: 'auto',
+      h: 56,
+      kind: 'sticky',
+      parentId: 'frame-1',
+      style: { corner: 'sharp', fill: 'yellow', fillStyle: 'bold' },
+      text: 'check this',
+      w: 160,
+      x: 496,
+      y: 304,
+    });
+    const painted = paintBoard(board(shapes), {
+      measure: fake,
+      theme: 'light',
+    });
+    expect(paintedWords(painted)).toContain('check this');
+  });
+
+  it('draws a self-message as a staircase loop back to the same lifeline', () => {
+    const shapes = mapped(
+      'sequence\nAlice -> Alice: self call\nAlice -> Bob: hello'
+    );
+    const self = connectorAt(shapes, 2);
+    const alice = participantByText(shapes, 'Alice');
+
+    expect(self).toMatchObject({
+      end: 'open-chevron',
+      route: 'staircase',
+      start: 'none',
+      style: { dash: 'solid' },
+      text: 'self call',
+    });
+    expect(self.from).toEqual({
+      anchor: {
+        edge: 'bottom',
+        fraction: 0.5,
+        offset: { x: 0, y: 32 },
+      },
+      kind: 'bound',
+      shapeId: alice.id,
+    });
+    expect(self.to).toEqual({
+      anchor: {
+        edge: 'bottom',
+        fraction: 0.5,
+        offset: { x: 0, y: 60 },
+      },
+      kind: 'bound',
+      shapeId: alice.id,
+    });
+
+    const painted = paintBoard(board(shapes), {
+      measure: fake,
+      theme: 'light',
+    });
+    expect(findPaint(painted, self.id)?.paths[0]?.d).toBe(
+      'M 204 240 L 252 240 L 252 268 L 204 268'
+    );
+  });
+
+  it('dashes a dashed self-message', () => {
+    const shapes = mapped('sequence\nAlice --> Alice: later');
+
+    expect(connectorAt(shapes, 1)).toMatchObject({
+      route: 'staircase',
+      style: { dash: 'dashed' },
+      text: 'later',
+    });
+  });
+
   it('stamps nothing for a sequence header with no participants', () => {
     expect(mapped('sequence')).toEqual([]);
     expect(mapped('sequence\ntitle Solo')).toEqual([]);

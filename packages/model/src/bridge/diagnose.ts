@@ -72,9 +72,9 @@ const EDGE_UNDRAWN = [
 
 /** The sequence lines the parser passes over and the bridge does not draw yet. */
 const SEQUENCE_UNDRAWN = [
-  'activate',
-  'deactivate',
-  'note',
+  'autonumber',
+  'box',
+  'rect',
   'loop',
   'alt',
   'opt',
@@ -114,9 +114,9 @@ const mindmapDepthWarnings = (diagram: MindMapDiagram): Diagnostic[] => {
 
 /**
  * A warning for every sequence line the bridge does not draw yet, one per
- * line at the span of the whole line: an activation, a note, a fragment
- * bracket or a lifecycle verb the parser reads past. Everything else on the
- * line — the core participants and messages — still stamps.
+ * line at the span of the whole line: a fragment bracket or a lifecycle verb
+ * the parser reads past. Everything else on the line — the core participants
+ * and messages — still stamps.
  */
 const sequenceUndrawnWarnings = (source: string): Diagnostic[] => {
   const warnings: Diagnostic[] = [];

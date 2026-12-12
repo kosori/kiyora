@@ -154,11 +154,30 @@ export type Message = {
 	to: string;
 };
 
+/** One `activate`/`deactivate` of an actor, at the row count when it was read. */
+export type Activation = {
+	actor: string;
+	index: number;
+	kind: 'activate' | 'deactivate';
+	span: Span;
+};
+
+/** A `note left/right of …` or `note over …` annotation at its row count. */
+export type SeqNote = {
+	actors: string[];
+	index: number;
+	placement: 'left' | 'right' | 'over';
+	span: Span;
+	text: string;
+};
+
 /** A sequence-family diagram: actors, messages, and title. */
 export type SequenceDiagram = {
+	activations?: Activation[];
 	actors: Actor[];
 	kind: 'sequence';
 	messages: Message[];
+	notes?: SeqNote[];
 	title: string;
 };
 

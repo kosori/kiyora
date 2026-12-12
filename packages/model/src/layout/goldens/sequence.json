@@ -1,9 +1,11 @@
 {
+  "activations": [],
   "contentBottom": 264,
   "messages": [
     { "from": "alice", "index": 0, "to": "bob", "x1": 204, "x2": 484, "y": 200 },
     { "from": "bob", "index": 1, "to": "alice", "x1": 484, "x2": 204, "y": 264 }
   ],
+  "notes": [],
   "participants": [
     { "cx": 204, "h": 44, "id": "alice", "w": 160, "x": 124, "y": 124 },
     { "cx": 484, "h": 44, "id": "bob", "w": 160, "x": 404, "y": 124 }

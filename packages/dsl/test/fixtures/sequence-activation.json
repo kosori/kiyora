@@ -1,0 +1,116 @@
+{
+  "diagnostics": [],
+  "diagram": {
+    "activations": [
+      {
+        "actor": "bob",
+        "index": 1,
+        "kind": "activate",
+        "span": {
+          "end": {
+            "column": 12,
+            "line": 3
+          },
+          "start": {
+            "column": 1,
+            "line": 3
+          }
+        }
+      },
+      {
+        "actor": "bob",
+        "index": 2,
+        "kind": "deactivate",
+        "span": {
+          "end": {
+            "column": 14,
+            "line": 5
+          },
+          "start": {
+            "column": 1,
+            "line": 5
+          }
+        }
+      }
+    ],
+    "actors": [
+      {
+        "id": "alice",
+        "label": "Alice",
+        "span": {
+          "end": {
+            "column": 19,
+            "line": 2
+          },
+          "start": {
+            "column": 1,
+            "line": 2
+          }
+        }
+      },
+      {
+        "id": "bob",
+        "label": "Bob",
+        "span": {
+          "end": {
+            "column": 19,
+            "line": 2
+          },
+          "start": {
+            "column": 1,
+            "line": 2
+          }
+        }
+      }
+    ],
+    "kind": "sequence",
+    "messages": [
+      {
+        "from": "alice",
+        "span": {
+          "end": {
+            "column": 19,
+            "line": 2
+          },
+          "start": {
+            "column": 1,
+            "line": 2
+          }
+        },
+        "to": "bob",
+        "label": "hello"
+      },
+      {
+        "from": "bob",
+        "span": {
+          "end": {
+            "column": 19,
+            "line": 4
+          },
+          "start": {
+            "column": 1,
+            "line": 4
+          }
+        },
+        "to": "alice",
+        "label": "reply"
+      },
+      {
+        "from": "alice",
+        "span": {
+          "end": {
+            "column": 18,
+            "line": 6
+          },
+          "start": {
+            "column": 1,
+            "line": 6
+          }
+        },
+        "to": "bob",
+        "label": "done"
+      }
+    ],
+    "title": ""
+  }
+}

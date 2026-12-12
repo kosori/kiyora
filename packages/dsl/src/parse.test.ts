@@ -585,33 +585,98 @@ actor Client
 		}
 	});
 
-	test('traps self-messages, drops them from AST, and emits a self-edge warning with source span', () => {
+	test('keeps self-messages in the AST like any other message', () => {
 		const source = `sequence
 Alice -> Alice: self call
 Alice -> Bob: ok
 `;
 		const result = parse(source);
+		expect(result.diagnostics).toEqual([]);
 		expect(result.diagram.kind).toBe('sequence');
 		if (result.diagram.kind === 'sequence') {
 			expect(result.diagram.actors.map((a) => a.id)).toEqual(['alice', 'bob']);
-			expect(result.diagram.messages).toHaveLength(1);
-			expect(result.diagram.messages[0]).toMatchObject({
-				from: 'alice',
-				label: 'ok',
-				to: 'bob',
-			});
+			expect(result.diagram.messages).toMatchObject([
+				{ from: 'alice', label: 'self call', to: 'alice' },
+				{ from: 'alice', label: 'ok', to: 'bob' },
+			]);
+			expect(result.diagram.activations).toBeUndefined();
+			expect(result.diagram.notes).toBeUndefined();
 		}
+	});
+
+	test('records activations with the row count at each line, auto-declaring the actor', () => {
+		const source = `sequence
+Alice -> Bob: hello
+activate Bob
+Bob -> Alice: reply
+deactivate Bob
+`;
+		const result = parse(source);
+		expect(result.diagnostics).toEqual([]);
+		if (result.diagram.kind === 'sequence') {
+			expect(result.diagram.activations).toMatchObject([
+				{ actor: 'bob', index: 1, kind: 'activate' },
+				{ actor: 'bob', index: 2, kind: 'deactivate' },
+			]);
+			expect(result.diagram.activations?.[0]?.span.start.line).toBe(3);
+		}
+	});
+
+	test('warns on a deactivate with no activate, and still records it', () => {
+		const result = parse('sequence\ndeactivate Bob\n');
+
 		expect(result.diagnostics).toEqual([
-			{
-				code: 'self-edge',
-				message: 'self-edges are not drawn',
+			expect.objectContaining({
+				code: 'unmatched-block',
+				message: 'deactivate without activate for "Bob"',
 				severity: 'warning',
-				span: {
-					end: { column: 25, line: 2 },
-					start: { column: 1, line: 2 },
-				},
-			},
+			}),
 		]);
+		if (result.diagram.kind === 'sequence') {
+			expect(result.diagram.actors.map((a) => a.id)).toEqual(['bob']);
+			expect(result.diagram.activations).toMatchObject([
+				{ actor: 'bob', index: 0, kind: 'deactivate' },
+			]);
+		}
+	});
+
+	test('records notes left, right and over, keeping colons in the text', () => {
+		const source = `sequence
+Alice -> Bob: hello
+note right of Bob: at 10:30
+note left of Alice: hi
+note over Alice, Bob: both
+note over Bob : solo
+Bob -> Alice: reply
+`;
+		const result = parse(source);
+		expect(result.diagnostics).toEqual([]);
+		if (result.diagram.kind === 'sequence') {
+			expect(result.diagram.notes).toMatchObject([
+				{ actors: ['bob'], index: 1, placement: 'right', text: 'at 10:30' },
+				{ actors: ['alice'], index: 2, placement: 'left', text: 'hi' },
+				{
+					actors: ['alice', 'bob'],
+					index: 3,
+					placement: 'over',
+					text: 'both',
+				},
+				{ actors: ['bob'], index: 4, placement: 'over', text: 'solo' },
+			]);
+		}
+	});
+
+	test('ignores a note line with no colon, declaring no junk actor', () => {
+		const result = parse('sequence\nnote over Bob hi there\nAlice -> Carol: ok\n');
+
+		expect(result.diagnostics).toEqual([]);
+		if (result.diagram.kind === 'sequence') {
+			expect(result.diagram.notes).toBeUndefined();
+			expect(result.diagram.actors.map((a) => a.id)).toEqual([
+				'alice',
+				'carol',
+			]);
+		}
 	});
 
 	test('delegates mindmap keyword to parseMindmap and extracts title and central node', () => {

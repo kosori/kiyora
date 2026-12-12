@@ -1,0 +1,85 @@
+{
+  "diagnostics": [],
+  "diagram": {
+    "actors": [
+      {
+        "id": "alice",
+        "label": "Alice",
+        "span": {
+          "end": {
+            "column": 25,
+            "line": 2
+          },
+          "start": {
+            "column": 1,
+            "line": 2
+          }
+        }
+      },
+      {
+        "id": "bob",
+        "label": "Bob",
+        "span": {
+          "end": {
+            "column": 19,
+            "line": 3
+          },
+          "start": {
+            "column": 1,
+            "line": 3
+          }
+        }
+      }
+    ],
+    "kind": "sequence",
+    "messages": [
+      {
+        "from": "alice",
+        "span": {
+          "end": {
+            "column": 25,
+            "line": 2
+          },
+          "start": {
+            "column": 1,
+            "line": 2
+          }
+        },
+        "to": "alice",
+        "label": "self call"
+      },
+      {
+        "from": "alice",
+        "span": {
+          "end": {
+            "column": 19,
+            "line": 3
+          },
+          "start": {
+            "column": 1,
+            "line": 3
+          }
+        },
+        "to": "bob",
+        "label": "hello"
+      },
+      {
+        "from": "bob",
+        "span": {
+          "end": {
+            "column": 18,
+            "line": 4
+          },
+          "start": {
+            "column": 1,
+            "line": 4
+          }
+        },
+        "to": "bob",
+        "label": "later",
+        "dashed": true
+      }
+    ],
+    "title": ""
+  }
+}

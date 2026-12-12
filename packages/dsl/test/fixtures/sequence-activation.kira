@@ -1,0 +1,6 @@
+sequence
+Alice -> Bob: hello
+activate Bob
+Bob -> Alice: reply
+deactivate Bob
+Alice -> Bob: done
