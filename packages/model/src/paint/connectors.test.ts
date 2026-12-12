@@ -95,6 +95,19 @@ describe('choosing an attachment point', () => {
     });
   });
 
+  it('shifts the point by an anchor offset in the shape’s own space, before the turn', () => {
+    const turned = rectangle({ h: 200, rotation: 90, w: 100, x: 0, y: 0 });
+    const offset = { x: 0, y: 20 };
+
+    expect(
+      anchorPoint(rectangle(), { edge: 'top', fraction: 0.5, offset })
+    ).toEqual({ x: 50, y: 20 });
+    // Turned 90°, the same local +20 down the shape lands +20 across it.
+    expect(anchorPoint(turned, { edge: 'top', fraction: 0.5, offset })).toEqual(
+      { x: 130, y: 100 }
+    );
+  });
+
   it('is picked for the author: the end faces the other end', () => {
     const resolved = resolveConnector(
       connector(),
@@ -119,6 +132,54 @@ describe('choosing an attachment point', () => {
 
     expect(resolved.from.anchor).toEqual(named);
     expect(resolved.from.point).toEqual({ x: 100, y: 60 });
+    // No offset: the end keeps the edge normal it leaves by, pointing down.
+    expect(resolved.from.direction).toEqual({ x: 0, y: 1 });
+
+    const zeroed = resolveConnector(
+      connector({
+        from: {
+          anchor: { edge: 'bottom', fraction: 1, offset: { x: 0, y: 0 } },
+          kind: 'bound',
+          shapeId: 'a',
+        },
+      }),
+      board([rectangle({ id: 'a' }), rectangle({ id: 'b', x: 300 })]).shapes
+    );
+    expect(zeroed.from.direction).toEqual({ x: 0, y: 1 });
+  });
+
+  it('leaves toward the other end from an offset end, and from nowhere else', () => {
+    const room = board([
+      rectangle({ id: 'a', x: 0, y: 0 }),
+      rectangle({ id: 'b', x: 300, y: 0 }),
+    ]).shapes;
+    const shifted = connector({
+      from: {
+        anchor: { edge: 'bottom', fraction: 0.5, offset: { x: 0, y: 40 } },
+        kind: 'bound',
+        shapeId: 'a',
+      },
+      to: {
+        anchor: { edge: 'bottom', fraction: 0.5, offset: { x: 0, y: 40 } },
+        kind: 'bound',
+        shapeId: 'b',
+      },
+    });
+    const resolved = resolveConnector(shifted, room);
+
+    expect(resolved.from.point).toEqual({ x: 50, y: 100 });
+    expect(resolved.to.point).toEqual({ x: 350, y: 100 });
+    // Past the bottom edge, so toward each other — not the bottom normal.
+    expect(resolved.from.direction).toEqual({ x: 1, y: 0 });
+    expect(resolved.to.direction).toEqual({ x: -1, y: 0 });
+
+    const [line, head] = connectorInk(
+      { ...shifted, end: 'open-chevron' },
+      room
+    );
+    expect(line?.d).toBe('M 50 100 L 350 100');
+    // The chevron at the far end points right, along the line it caps.
+    expect(head?.d).toBe('M 350 100 L 338 106 M 350 100 L 338 94');
   });
 
   it('stands a free end at its own coordinate', () => {
@@ -164,8 +225,21 @@ describe('routing a connector', () => {
     );
   });
 
-  it('offers exactly the three routes the ticket names', () => {
-    expect(ROUTES).toEqual(['straight', 'curved', 'elbow']);
+  it('draws a staircase stepping out from the first end, then down to the second', () => {
+    const self = connector({
+      from: { kind: 'free', x: 50, y: 50 },
+      route: 'staircase',
+      to: { kind: 'free', x: 50, y: 150 },
+    });
+    const ends = resolveConnector(self, shapes);
+
+    expect(connectorPath('staircase', ends)).toBe(
+      'M 50 50 L 98 50 L 98 150 L 50 150'
+    );
+  });
+
+  it('offers exactly the routes the ticket names', () => {
+    expect(ROUTES).toEqual(['straight', 'curved', 'elbow', 'staircase']);
   });
 });
 

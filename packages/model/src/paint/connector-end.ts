@@ -31,10 +31,14 @@ export const clamp = (value: number, low: number, high: number): number =>
 export const formatPoint = (point: Point): string =>
   `${formatNumber(point.x)} ${formatNumber(point.y)}`;
 
-/** The point on a shape's box an edge and a fraction name, turned with the shape. */
+/**
+ * The point on a shape's box an edge and a fraction name, turned with the
+ * shape. An anchor's offset shifts the point in the shape's own unrotated
+ * space, before the turn, so a rotated shape carries its offset around.
+ */
 export const anchorPoint = (shape: Shape, anchor: Anchor): Point => {
   const fraction = clamp(anchor.fraction, 0, 1);
-  const local =
+  const edge =
     anchor.edge === 'top'
       ? { x: shape.x + fraction * shape.w, y: shape.y }
       : anchor.edge === 'bottom'
@@ -42,6 +46,10 @@ export const anchorPoint = (shape: Shape, anchor: Anchor): Point => {
         : anchor.edge === 'left'
           ? { x: shape.x, y: shape.y + fraction * shape.h }
           : { x: shape.x + shape.w, y: shape.y + fraction * shape.h };
+  const local =
+    anchor.offset === undefined
+      ? edge
+      : { x: edge.x + anchor.offset.x, y: edge.y + anchor.offset.y };
 
   return turn(local, centreOf(shape), shape.rotation);
 };
@@ -148,9 +156,17 @@ const resolveEnd = (
   };
 };
 
-/** A free end leaves toward the other end, so a curve still bows sensibly. */
+/**
+ * The direction an end leaves by, worked out once both points are resolved.
+ * A free end leaves toward the other end, so a curve still bows sensibly; a
+ * bound end carrying a non-zero offset past its edge does the same, because
+ * its point sits off the edge and the edge normal would aim the line and its
+ * head back along the shape. A bound end with no offset keeps its normal.
+ */
 const directionOf = (end: ResolvedEnd, other: Point): ResolvedEnd => {
-  if (end.shape !== undefined) {
+  const offset = end.anchor?.offset;
+  const hasOffset = offset !== undefined && (offset.x !== 0 || offset.y !== 0);
+  if (end.shape !== undefined && !hasOffset) {
     return end;
   }
   const dx = other.x - end.point.x;

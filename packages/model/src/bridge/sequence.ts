@@ -1,6 +1,7 @@
 import { COLORS, type SequenceDiagram } from '@kiyora/dsl';
 import type {
   ConnectorShape,
+  Endpoint,
   FigureShape,
   FrameShape,
   Shape,
@@ -11,6 +12,27 @@ import { LAYOUT_INSET } from '../layout/layered';
 import type { ParticipantPlacement } from '../layout/sequence';
 import { layoutSequence } from '../layout/sequence';
 import type { Measurer } from '../text/wrap';
+
+/**
+ * One message end bound to a participant: its bottom-centre anchor shifted
+ * down to the message row by its offset, so the end follows the participant
+ * when it is dragged and only the offset names where the row sits.
+ */
+const rowEnd = (
+  participant: { id: string; placement: ParticipantPlacement },
+  rowY: number
+): Endpoint => ({
+  anchor: {
+    edge: 'bottom',
+    fraction: 0.5,
+    offset: {
+      x: 0,
+      y: rowY - (participant.placement.y + participant.placement.h),
+    },
+  },
+  kind: 'bound',
+  shapeId: participant.id,
+});
 
 /** The footprint of a connector between two points. */
 const connectorBox = (
@@ -28,8 +50,10 @@ const connectorBox = (
 /**
  * Maps a sequence diagram onto shapes inside its frame: a rounded pastel
  * rectangle per participant in palette order, a dashed lifeline hanging from
- * each one's bottom centre to a free end below the last message, and a
- * straight free-to-free connector per message row. Paint order is
+ * each one's bottom centre to a bound tail below the last message, and a
+ * straight bound-to-bound connector per message row. Every end past the
+ * participant's bottom edge carries that gap as its anchor offset, so the
+ * whole diagram follows its participants when one is dragged. Paint order is
  * participants, lifelines, then messages; the mapping dispatcher stamps the
  * title last. A message naming an unknown actor, or itself, stamps nothing.
  */
@@ -106,7 +130,15 @@ export const mapSequence = (
         route: 'straight',
         start: 'none',
         style: { ...style, dash: 'dashed' },
-        to: { kind: 'free', x: placement.cx, y: layout.tailY },
+        to: {
+          anchor: {
+            edge: 'bottom',
+            fraction: 0.5,
+            offset: { x: 0, y: layout.tailY - bottomY },
+          },
+          kind: 'bound',
+          shapeId,
+        },
         w: box.w,
         x: box.x,
         y: box.y,
@@ -116,7 +148,13 @@ export const mapSequence = (
 
   const messages: ConnectorShape[] = layout.messages.flatMap((placement) => {
     const message = diagram.messages[placement.index];
-    if (message === undefined) {
+    const fromParticipant = participantByActor.get(placement.from);
+    const toParticipant = participantByActor.get(placement.to);
+    if (
+      message === undefined ||
+      fromParticipant === undefined ||
+      toParticipant === undefined
+    ) {
       return [];
     }
     const box = connectorBox(
@@ -129,7 +167,7 @@ export const mapSequence = (
     return [
       {
         end: 'open-chevron',
-        from: { kind: 'free', x: placement.x1, y: placement.y },
+        from: rowEnd(fromParticipant, placement.y),
         h: box.h,
         id: nextId('connector', used),
         kind: 'connector',
@@ -141,7 +179,7 @@ export const mapSequence = (
         start: message.bidirectional === true ? 'open-chevron' : 'none',
         style: { ...style, dash: message.dashed === true ? 'dashed' : 'solid' },
         ...(message.label ? { text: message.label } : {}),
-        to: { kind: 'free', x: placement.x2, y: placement.y },
+        to: rowEnd(toParticipant, placement.y),
         w: box.w,
         x: box.x,
         y: box.y,

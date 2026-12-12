@@ -315,6 +315,62 @@ describe('a badge on a figure', () => {
   });
 });
 
+describe('a connector end', () => {
+  const boundEnd = (anchor: Record<string, unknown>) => ({
+    anchor,
+    kind: 'bound',
+    shapeId: 'shape-1',
+  });
+  const connectorShape = (overrides: Record<string, unknown> = {}) =>
+    shape({
+      end: 'arrow',
+      from: boundEnd({
+        edge: 'bottom',
+        fraction: 0.5,
+        offset: { x: 0, y: 80 },
+      }),
+      kind: 'connector',
+      route: 'staircase',
+      start: 'none',
+      to: { kind: 'free', x: 300, y: 240 },
+      ...overrides,
+    });
+
+  it('keeps the offset an anchor carries past its edge, as authored state', () => {
+    const authored = connectorShape();
+    expect(parseBoard(board({ shapes: [authored] })).shapes[0]).toEqual(
+      authored
+    );
+  });
+
+  it('has no offset until one is stamped, so an old anchor reads bare', () => {
+    const bare = connectorShape({
+      from: boundEnd({ edge: 'bottom', fraction: 0.5 }),
+    });
+    const [parsed] = parseBoard(board({ shapes: [bare] })).shapes;
+    const anchor =
+      parsed?.kind === 'connector' && parsed.from.kind === 'bound'
+        ? parsed.from.anchor
+        : undefined;
+    expect(anchor).toEqual({ edge: 'bottom', fraction: 0.5 });
+  });
+
+  it('accepts the staircase route, and rejects one it does not name', () => {
+    expect(boardIssues(board({ shapes: [connectorShape()] }))).toEqual([]);
+    expect(
+      boardIssues(board({ shapes: [connectorShape({ route: 'zigzag' })] })).map(
+        (issue) => issue.path
+      )
+    ).toEqual(['shapes.0.route']);
+    const broken = connectorShape({
+      from: boundEnd({ edge: 'bottom', fraction: 0.5, offset: { x: 0 } }),
+    });
+    expect(boardIssues(board({ shapes: [broken] })).map((i) => i.path)).toEqual(
+      ['shapes.0.from.anchor.offset.y']
+    );
+  });
+});
+
 describe('a table', () => {
   const tableShape = (overrides: Record<string, unknown> = {}) =>
     shape({
