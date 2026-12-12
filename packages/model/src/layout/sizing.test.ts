@@ -37,6 +37,17 @@ describe('sizing a node by its label', () => {
     });
   });
 
+  it('honours a narrower clamp and widening when a family asks for its own', () => {
+    // The fake counts ten a character, so 'Hi' measures 20, plus the asked
+    // 24, clamped up to the asked 80 floor; a long label caps at 240.
+    expect(
+      sizeOfLabel('Hi', fake, { maxW: 240, minW: 80, widening: 24 }).w
+    ).toBe(80);
+    expect(
+      sizeOfLabel('a'.repeat(30), fake, { maxW: 240, minW: 80, widening: 24 }).w
+    ).toBe(240);
+  });
+
   it('grows taller by the lines the paint wrap needs at the capped width', () => {
     // Twenty ten-character words: at width 360 less its padding each line
     // holds three words, so the label wraps to seven lines and the box is

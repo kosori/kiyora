@@ -493,9 +493,10 @@ describe('mapping a source onto a frame', () => {
 
     expect(title).toMatchObject({
       kind: 'text',
+      opacity: 0.55,
       parentId: 'frame-1',
       text: 'Request pipeline',
-      textStyle: { align: 'left', size: 16, valign: 'top' },
+      textStyle: { align: 'left', size: 12, valign: 'top' },
       x: 124,
       y: 112,
     });

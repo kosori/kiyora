@@ -3,6 +3,7 @@ import {
   boardBounds,
   boundsOfShapes,
   type FrameShape,
+  frameStampStyle,
   type Measurer,
   mapSource,
   nextId,
@@ -139,10 +140,32 @@ const grownToFit = (
   return w === frame.w && h === frame.h ? frame : { ...frame, h, w };
 };
 
+/** The smallest box a generated frame is born with, in board units. */
+const FITTED_MIN = { h: 120, w: 160 } as const;
+
+/**
+ * The frame fitted tight around `extent`: the extent grown by `inset` on
+ * every side, never below the smallest born box. A newborn frame holds what
+ * it stamps and no provisional slack; the second pass proves it, and the
+ * grow-once fallback below still catches a spill.
+ */
+const fittedAround = (
+  frame: FrameShape,
+  extent: Bounds,
+  inset: number = SOURCE_INSET
+): FrameShape => ({
+  ...frame,
+  h: Math.max(FITTED_MIN.h, extent.h + inset * 2),
+  w: Math.max(FITTED_MIN.w, extent.w + inset * 2),
+  x: extent.x - inset,
+  y: extent.y - inset,
+});
+
 /**
  * The frame grown just enough to hold `box` with `inset` to spare on every
  * side. Grow-only, like `grownToFit`: a box already inside leaves the frame
- * exactly as it was.
+ * exactly as it was. The born frame's one spill fallback uses it; the
+ * wrapper itself is fitted tight instead.
  */
 const grownAround = (
   frame: FrameShape,
@@ -236,7 +259,7 @@ export const createSourceCommands = (core: StoreCore): SourceCommands => ({
       opacity: 1,
       parentId: null,
       rotation: 0,
-      style,
+      style: frameStampStyle(style),
       variant: 'plain',
       x: origin.x,
       y: origin.y,
@@ -256,10 +279,11 @@ export const createSourceCommands = (core: StoreCore): SourceCommands => ({
     }
 
     // Two passes, so the frame is born holding what it stamps: the first map
-    // measures against a default frame, the wrapper grows around that extent,
-    // and the second map stamps the same shapes — same ids, deterministically
-    // — inside the wrapper. If the second extent still spills, the wrapper
-    // grows once more without a remap, keeping the shapes where they landed.
+    // measures against a default frame, the wrapper fits tight around that
+    // extent, and the second map stamps the same shapes — same ids,
+    // deterministically — inside the wrapper. If the second extent still
+    // spills, the wrapper grows once more without a remap, keeping the
+    // shapes where they landed.
     const firstExtent = boundsOfShapes(first.shapes, [
       ...board.shapes,
       ...first.shapes,
@@ -267,7 +291,7 @@ export const createSourceCommands = (core: StoreCore): SourceCommands => ({
     const wrapper =
       firstExtent === null
         ? provisional
-        : grownAround(provisional, firstExtent, SOURCE_INSET);
+        : fittedAround(provisional, firstExtent);
     const mapped = mapSource(
       text,
       wrapper,

@@ -1,6 +1,6 @@
 import { remapShapeReferences } from './board/remap';
 import type { Board, FrameShape, Shape, Slide } from './board/schema';
-import type { Style } from './board/shape-base';
+import { frameStampStyle, type Style } from './board/shape-base';
 import { DEFAULT_TEXT_STYLE } from './text/style';
 
 /**
@@ -359,7 +359,7 @@ export const insertTemplateSlide = (
     opacity: 1,
     parentId: null,
     rotation: 0,
-    style,
+    style: frameStampStyle(style),
     variant: 'plain',
     w: template.frame.w,
     x: origin.x,

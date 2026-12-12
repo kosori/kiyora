@@ -78,6 +78,10 @@ const board = (shapes: readonly Shape[] = []): Board =>
 const mapped = (source: string): readonly Shape[] =>
   mapSource(source, frame(), style, board().shapes).shapes;
 
+/** The shapes a sequence source stamps under the fake measurer. */
+const mappedMeasured = (source: string): readonly Shape[] =>
+  mapSource(source, frame(), style, board().shapes, { measure: fake }).shapes;
+
 /** The connector a sequence source stamps at `index` among its connectors. */
 const connectorAt = (
   shapes: readonly Shape[],
@@ -159,14 +163,14 @@ describe('mapping a sequence source onto a frame', () => {
       kind: 'bound',
       shapeId: alice.id,
     });
-    expect(lifeline.to).toEqual({ kind: 'free', x: 204, y: 292 });
+    expect(lifeline.to).toEqual({ kind: 'free', x: 204, y: 288 });
     expect(lifeline).toMatchObject({
       end: 'none',
       route: 'straight',
       start: 'none',
       style: { dash: 'dashed' },
     });
-    expect(resolved.from.point).toEqual({ x: 204, y: 212 });
+    expect(resolved.from.point).toEqual({ x: 204, y: 208 });
     expect(resolved.from.shape?.id).toBe(alice.id);
   });
 
@@ -175,8 +179,8 @@ describe('mapping a sequence source onto a frame', () => {
     const first = connectorAt(shapes, 2);
     const second = connectorAt(shapes, 3);
 
-    expect(first.from).toEqual({ kind: 'free', x: 204, y: 244 });
-    expect(first.to).toEqual({ kind: 'free', x: 404, y: 244 });
+    expect(first.from).toEqual({ kind: 'free', x: 204, y: 240 });
+    expect(first.to).toEqual({ kind: 'free', x: 484, y: 240 });
     expect(first).toMatchObject({
       end: 'open-chevron',
       route: 'straight',
@@ -184,8 +188,8 @@ describe('mapping a sequence source onto a frame', () => {
       style: { dash: 'solid' },
       text: 'one',
     });
-    expect(second.from).toEqual({ kind: 'free', x: 404, y: 308 });
-    expect(second.to).toEqual({ kind: 'free', x: 204, y: 308 });
+    expect(second.from).toEqual({ kind: 'free', x: 484, y: 304 });
+    expect(second.to).toEqual({ kind: 'free', x: 204, y: 304 });
     expect(second.text).toBe('two');
   });
 
@@ -218,10 +222,10 @@ describe('mapping a sequence source onto a frame', () => {
     });
     expect(connectorAt(shapes, 2).from).toEqual({
       kind: 'free',
-      x: 404,
-      y: 244,
+      x: 484,
+      y: 240,
     });
-    expect(connectorAt(shapes, 2).to).toEqual({ kind: 'free', x: 204, y: 244 });
+    expect(connectorAt(shapes, 2).to).toEqual({ kind: 'free', x: 204, y: 240 });
   });
 
   it('paints the default sequence title, and an authored one in its place', () => {
@@ -238,8 +242,10 @@ describe('mapping a sequence source onto a frame', () => {
 
     expect(authored.at(-1)).toMatchObject({
       kind: 'text',
+      opacity: 0.55,
       parentId: 'frame-1',
       text: 'Checkout',
+      textStyle: { align: 'left', size: 12, valign: 'top' },
     });
     expect(paintedWords(paintedAuthored)).toEqual(
       expect.arrayContaining(['Alice', 'Bob', 'pay', 'Checkout'])
@@ -247,6 +253,23 @@ describe('mapping a sequence source onto a frame', () => {
     expect(paintedWords(paintedPlain)).toEqual(
       expect.arrayContaining(['Alice', 'Bob', 'pay', 'Sequence diagram'])
     );
+  });
+
+  it('sizes participants to their measured labels, clamped, else the default', () => {
+    // The fake measurer counts each character at half of 16, so a short
+    // label measures under the 80 floor and a long one over the 240 cap.
+    const measured = mappedMeasured(`sequence\nAl -> ${'B'.repeat(40)}: hello`);
+    const participants = measured.filter((shape) => shape.kind === 'rectangle');
+
+    expect(participants.map((shape) => shape.w)).toEqual([80, 240]);
+    expect(participants.map((shape) => shape.h)).toEqual([44, 44]);
+    expect(participants[1]?.x).toBe((participants[0]?.x ?? 0) + 80 + 120);
+
+    const plain = mapped('sequence\nAl -> Bob: hello');
+    const unmeasured = plain.filter((shape) => shape.kind === 'rectangle');
+
+    expect(unmeasured.map((shape) => shape.w)).toEqual([160, 160]);
+    expect(unmeasured.map((shape) => shape.h)).toEqual([44, 44]);
   });
 
   it('stamps nothing for a sequence header with no participants', () => {

@@ -45,9 +45,10 @@ export type SourceMapping = {
 
 /**
  * What a mapping call may hand over beyond the source itself: a text measurer
- * that widens graph nodes to fit their labels. Absent, graph nodes take the
- * default box exactly as they always have; the other families size their own
- * shapes and ignore it.
+ * that widens graph nodes to fit their labels and shrink-to-fits sequence
+ * participants to theirs. Absent, graph nodes and participants alike take
+ * their default boxes exactly as they always have; the other families size
+ * their own shapes and ignore it.
  */
 export type SourceMappingOptions = {
   measure?: Measurer;
@@ -64,12 +65,12 @@ const titleShapeOf = (
   id: nextId('text', used),
   kind: 'text',
   locked: false,
-  opacity: 1,
+  opacity: 0.55,
   parentId: frame.id,
   rotation: 0,
   style,
   text: title,
-  textStyle: { align: 'left', size: 16, valign: 'top' },
+  textStyle: { align: 'left', size: 12, valign: 'top' },
   w: frame.w - LAYOUT_INSET * 2,
   x: frame.x + LAYOUT_INSET,
   y: frame.y + 12,
@@ -109,8 +110,9 @@ const stampTitleLast = (
  *
  * A label is carried as its source text, never pre-wrapped: the paint walker
  * measures it with the same injected measurer a drawn label uses. Given one
- * through `options`, graph nodes instead widen to fit their labels as they
- * are laid out; every other family keeps its own sizes.
+ * through `options`, graph nodes widen and sequence participants
+ * shrink-to-fit their labels as they are laid out; every other family keeps
+ * its own sizes.
  *
  * Never throws: an empty or unreadable source maps to no shapes, and the frame
  * simply holds none of its own.
@@ -134,7 +136,14 @@ export const mapSource = (
   if (diagram.kind === 'sequence') {
     const title = titleTextOf(effective, diagram);
     const insetTop = LAYOUT_INSET + (title === '' ? 0 : TITLE_SHIFT);
-    const shapes = mapSequence(diagram, frame, style, existing, insetTop);
+    const shapes = mapSequence(
+      diagram,
+      frame,
+      style,
+      existing,
+      insetTop,
+      options?.measure
+    );
 
     return {
       diagnostics,

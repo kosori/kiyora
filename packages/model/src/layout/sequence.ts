@@ -1,12 +1,26 @@
 import type { SequenceDiagram } from '@kiyora/dsl';
 import type { Bounds } from '../paint/figures';
-import { LAYOUT_GAP, LAYOUT_INSET } from './layered';
+import type { Measurer } from '../text/wrap';
+import { LAYOUT_INSET } from './layered';
+import { sizeOfLabel } from './sizing';
 
-/** The width of one participant box, in board units. */
+/** The width of one participant box when no measurer sizes it, in board units. */
 export const PARTICIPANT_W = 160;
 
 /** The height of one participant box, in board units. */
-export const PARTICIPANT_H = 48;
+export const PARTICIPANT_H = 44;
+
+/** The gap a participant keeps from its neighbour, in board units. */
+const SEQ_GAP = 120;
+
+/** The narrowest box a measured participant label may shrink to, in board units. */
+const PARTICIPANT_MIN_W = 80;
+
+/** The widest box a measured participant label may widen to, in board units. */
+const PARTICIPANT_MAX_W = 240;
+
+/** How far past its measured width a participant label may widen its box. */
+const PARTICIPANT_WIDENING = 24;
 
 /** The vertical pitch of one message row, label allowance included, in board units. */
 export const ROW_H = 64;
@@ -46,31 +60,42 @@ export type SequenceLayout = {
  * source stamps a title, so the row clears it.
  *
  * Pure and deterministic: the same diagram and frame produce the same boxes,
- * with participants and messages in source order and no measurement, clock or
- * randomness. A message naming an unknown actor, or itself, takes no row.
+ * with participants and messages in source order and no clock or randomness.
+ * Given a measurer, each participant box shrink-to-fits its label between the
+ * sequence family's own bounds; without one, every participant takes the
+ * default width. A message naming an unknown actor, or itself, takes no row.
  */
 export const layoutSequence = (
   diagram: SequenceDiagram,
   frame: Bounds,
-  insetTop: number
+  insetTop: number,
+  measure?: Measurer
 ): SequenceLayout => {
   const participantY = frame.y + insetTop;
   const participantBottom = participantY + PARTICIPANT_H;
 
-  const participants: ParticipantPlacement[] = diagram.actors.map(
-    (actor, index) => {
-      const x = frame.x + LAYOUT_INSET + index * (PARTICIPANT_W + LAYOUT_GAP);
+  const participants: ParticipantPlacement[] = [];
+  let cursor = frame.x + LAYOUT_INSET;
 
-      return {
-        cx: x + PARTICIPANT_W / 2,
-        h: PARTICIPANT_H,
-        id: actor.id,
-        w: PARTICIPANT_W,
-        x,
-        y: participantY,
-      };
-    }
-  );
+  for (const actor of diagram.actors) {
+    const w =
+      measure === undefined
+        ? PARTICIPANT_W
+        : sizeOfLabel(actor.label, measure, {
+            maxW: PARTICIPANT_MAX_W,
+            minW: PARTICIPANT_MIN_W,
+            widening: PARTICIPANT_WIDENING,
+          }).w;
+    participants.push({
+      cx: cursor + w / 2,
+      h: PARTICIPANT_H,
+      id: actor.id,
+      w,
+      x: cursor,
+      y: participantY,
+    });
+    cursor += w + SEQ_GAP;
+  }
 
   const centreOf = new Map(
     participants.map((participant) => [participant.id, participant.cx])

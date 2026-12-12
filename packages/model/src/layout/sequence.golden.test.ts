@@ -47,8 +47,8 @@ describe('the sequence layout', () => {
       LAYOUT_INSET
     );
 
-    expect(layout.contentBottom).toBe(172);
-    expect(layout.tailY).toBe(220);
+    expect(layout.contentBottom).toBe(168);
+    expect(layout.tailY).toBe(216);
     expect(layout.messages).toEqual([]);
   });
 });

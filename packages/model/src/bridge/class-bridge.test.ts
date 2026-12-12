@@ -271,8 +271,18 @@ describe('mapping a class source onto a frame', () => {
       `erd\ntitle Library\n${USERS.split('\n').slice(1).join('\n')}`
     );
 
-    expect(erd.at(-1)).toMatchObject({ kind: 'text', text: 'ERD' });
-    expect(titled.at(-1)).toMatchObject({ kind: 'text', text: 'Library' });
+    expect(erd.at(-1)).toMatchObject({
+      kind: 'text',
+      opacity: 0.55,
+      text: 'ERD',
+      textStyle: { align: 'left', size: 12, valign: 'top' },
+    });
+    expect(titled.at(-1)).toMatchObject({
+      kind: 'text',
+      opacity: 0.55,
+      text: 'Library',
+      textStyle: { align: 'left', size: 12, valign: 'top' },
+    });
     // The title strip pushes the tables down to clear it.
     expect(tablesOf(erd)[0]?.y).toBe(164);
   });

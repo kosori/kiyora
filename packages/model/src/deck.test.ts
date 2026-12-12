@@ -334,12 +334,20 @@ describe('a template', () => {
     const frameId = planted.deck[0]?.frameId;
     const shape = planted.shapes.find((item) => item.id === frameId);
     expect(shape?.kind).toBe('frame');
-    expect(shape?.style).toEqual(style);
+    // The frame alone is stamped; its template pieces keep the given style.
+    expect(shape?.style).toEqual({
+      ...style,
+      corner: 'rounded',
+      fillStyle: 'outline',
+      stroke: 'gray',
+      strokeWidth: 1,
+    });
 
     const pieces = planted.shapes.filter((item) => item.parentId === frameId);
     expect(pieces.length).toBe(title.pieces.length);
     for (const piece of pieces) {
       expect(piece.kind).toBe('text');
+      expect(piece.style).toEqual(style);
       expect(piece.text?.length ?? 0).toBeGreaterThan(0);
     }
   });

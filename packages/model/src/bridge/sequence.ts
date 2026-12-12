@@ -10,6 +10,7 @@ import { nextId } from '../deck';
 import { LAYOUT_INSET } from '../layout/layered';
 import type { ParticipantPlacement } from '../layout/sequence';
 import { layoutSequence } from '../layout/sequence';
+import type { Measurer } from '../text/wrap';
 
 /** The footprint of a connector between two points. */
 const connectorBox = (
@@ -37,9 +38,10 @@ export const mapSequence = (
   frame: FrameShape,
   style: Style,
   existing: readonly Shape[],
-  insetTop: number = LAYOUT_INSET
+  insetTop: number = LAYOUT_INSET,
+  measure?: Measurer
 ): Shape[] => {
-  const layout = layoutSequence(diagram, frame, insetTop);
+  const layout = layoutSequence(diagram, frame, insetTop, measure);
   const used = new Set(existing.map((shape) => shape.id));
 
   const participantByActor = new Map<

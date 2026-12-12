@@ -46,15 +46,25 @@ const widestLineOf = (label: string, size: number, measure: Measurer): number =>
  * clamped between the default width and the cap, and its height follows the
  * lines the same wrap the paint walker uses needs at that width, never below
  * the default height. Pure given the measurer: the label is read, not stored.
+ * `options` may narrow that claim for a family with its own clamp — sequence
+ * participants, say, shrink to fit between their own bounds — without
+ * touching the graph default.
  */
-export const sizeOfLabel = (label: string, measure?: Measurer): NodeSize => {
+export const sizeOfLabel = (
+  label: string,
+  measure?: Measurer,
+  options?: { maxW?: number; minW?: number; widening?: number }
+): NodeSize => {
   if (measure === undefined) {
     return { h: LAYOUT_NODE.h, w: LAYOUT_NODE.w };
   }
   const { size } = DEFAULT_TEXT_STYLE;
+  const minW = options?.minW ?? LAYOUT_NODE.w;
+  const maxW = options?.maxW ?? LABEL_MAX_W;
+  const widening = options?.widening ?? LABEL_WIDENING;
   const w = Math.min(
-    LABEL_MAX_W,
-    Math.max(LAYOUT_NODE.w, widestLineOf(label, size, measure) + LABEL_WIDENING)
+    maxW,
+    Math.max(minW, widestLineOf(label, size, measure) + widening)
   );
   const lines = wrapRuns(
     parseRuns(label),

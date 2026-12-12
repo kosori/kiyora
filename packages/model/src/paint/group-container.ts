@@ -12,8 +12,10 @@ import { roundedRect } from './shape-path';
  * it holds rather than read from its stored box — a rounded box when its
  * corner asks, filled with its own colour at the group alpha whatever its
  * fill style, stroked in the foreground ink, and its label in the strip at
- * its head. An empty group paints nothing. The members paint themselves
- * through the nesting the walker builds, over this container.
+ * its head. The container starts below that strip, so the label sits outside
+ * and above the box it names; the padded bounds still hold both. An empty
+ * group paints nothing. The members paint themselves through the nesting the
+ * walker builds, over this container.
  */
 export const paintGroupContainer = (
   group: GroupShape,
@@ -29,11 +31,11 @@ export const paintGroupContainer = (
   }
   const pseudo: GroupShape = {
     ...group,
-    h: bounds.h,
+    h: bounds.h - GROUP_LABEL_STRIP,
     rotation: 0,
     w: bounds.w,
     x: bounds.x,
-    y: bounds.y,
+    y: bounds.y + GROUP_LABEL_STRIP,
   };
   const base = boxPath(pseudo, context);
   const d =

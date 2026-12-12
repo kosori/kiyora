@@ -20,7 +20,7 @@ import { roundedRectPath } from './paths';
 const FRAME = { h: 300, w: 400, x: 500, y: 160 } as const;
 
 /** The frame's own geometry, untouched until a wider diagram grows it. */
-const FRAME_BOX = 'M 500 160 L 900 160 L 900 460 L 500 460 Z';
+const FRAME_BOX = roundedRectPath(500, 160, 400, 300);
 
 /** Where the layout puts one node: 24 units inside the frame and below the title strip, 160×100. */
 const ONE_NODE = roundedRectPath(524, 224, 160, 100);
@@ -39,7 +39,7 @@ const ONE_NODE_MOVED = roundedRectPath(568, 220, 160, 100);
 const TWO_NODES = roundedRectPath(524, 364, 160, 100);
 
 /** The frame grown by the inset around the second node, which the title shift pushes past its foot. */
-const GROWN_FRAME_BOX = 'M 500 160 L 900 160 L 900 488 L 500 488 Z';
+const GROWN_FRAME_BOX = roundedRectPath(500, 160, 400, 328);
 
 /** Two nodes and a line the parser cannot read: the error sits between them. */
 const UNREADABLE = 'Box\n->\nOther';

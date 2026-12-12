@@ -3,6 +3,7 @@ import {
   type Board,
   boundsOfShapes,
   type FigureShape,
+  frameStampStyle,
   parseBoard,
   SCHEMA_VERSION,
   type Shape,
@@ -465,9 +466,7 @@ describe('the apply contract', () => {
 describe('generating a source into a new frame', () => {
   it('stamps the frame and its shapes as one history entry', () => {
     const editor = createEditor(board([frame]));
-
     const outcome = editor.generateSource('Box');
-
     expect(outcome).toEqual({
       connectors: 0,
       figures: 2,
@@ -483,20 +482,16 @@ describe('generating a source into a new frame', () => {
       stale: false,
       text: 'Box',
     });
+    expect(born?.style).toEqual(frameStampStyle(editor.getStyle()));
     expect(members.map((shape) => shape.text)).toEqual(['Box', 'Architecture']);
     expect(editor.getHistory().canUndo).toBe(true);
     expect(editor.getSelection()).toEqual(['frame-2']);
-
     editor.undo();
-
     expect(editor.getBoard().shapes).toEqual([frame]);
   });
-
   it('lands clear to the right of everything the board holds', () => {
     const editor = createEditor(board([frame]));
-
     const outcome = editor.generateSource('Box');
-
     const born = outcome.frameId ? frameOf(editor, outcome.frameId) : undefined;
     // The title stamp sits 12 units under the provisional head, so growing
     // its extent by the source inset lifts the born frame 12 above the
@@ -506,22 +501,17 @@ describe('generating a source into a new frame', () => {
       y: 88,
     });
   });
-
   it('lands at the viewport centre on an empty board', () => {
     const editor = createEditor(board([]));
-
     const outcome = editor.generateSource('Box', {
       viewport: { h: 600, w: 1000 },
     });
-
     const born = outcome.frameId ? frameOf(editor, outcome.frameId) : undefined;
-    expect(born).toMatchObject({ h: 372, w: 480, x: 500, y: 288 });
+    expect(born).toMatchObject({ h: 200, w: 480, x: 500, y: 288 });
   });
-
   it('rejects a text that stamps nothing, leaving the board alone', () => {
     const editor = createEditor(board([frame]));
     const before = editor.getBoard();
-
     expect(editor.generateSource('')).toEqual({
       connectors: 0,
       figures: 0,
@@ -531,7 +521,6 @@ describe('generating a source into a new frame', () => {
     expect(editor.getBoard()).toBe(before);
     expect(editor.getHistory().canUndo).toBe(false);
   });
-
   it('is born holding everything it stamps', () => {
     const editor = createEditor(board([]));
     const outcome = editor.generateSource('A -> B', {
@@ -542,7 +531,6 @@ describe('generating a source into a new frame', () => {
       .getBoard()
       .shapes.filter((shape) => shape.parentId === outcome.frameId);
     const extent = boundsOfShapes(members, editor.getBoard().shapes);
-
     expect(born).toBeDefined();
     expect(extent).not.toBeNull();
     if (born !== undefined && extent !== null) {
@@ -556,14 +544,26 @@ describe('generating a source into a new frame', () => {
       );
     }
   });
-
+  it('is born tight around a two-message sequence, height included', () => {
+    const editor = createEditor(board([]));
+    const outcome = editor.generateSource(
+      'sequence\nAlice -> Bob: hello\nBob -> Alice: reply'
+    );
+    const born = outcome.frameId ? frameOf(editor, outcome.frameId) : undefined;
+    const members = editor
+      .getBoard()
+      .shapes.filter((shape) => shape.parentId === outcome.frameId);
+    const extent = boundsOfShapes(members, editor.getBoard().shapes);
+    expect(born?.h).toBe((extent?.h ?? -1) + 48);
+    expect(born?.h).toBeLessThan(360);
+    // Exact from the layout: the title sits 12 inside the wrapper head.
+    expect(born).toMatchObject({ h: 288, w: 488, x: 0, y: -12 });
+  });
   it('counts figures, connectors and groups it stamps', () => {
     const editor = createEditor(board([]));
-
     const outcome = editor.generateSource(
       'title Pipeline\ndirection right\n\ngroup Staging {\n  Upload [ellipse, blue]\n  Validate [rectangle, green]\n}\nPublish [diamond, orange]\n\nUpload -> Validate: checks\nValidate -> Publish: ready'
     );
-
     expect(outcome).toMatchObject({
       connectors: 2,
       figures: 4,
@@ -572,7 +572,6 @@ describe('generating a source into a new frame', () => {
     });
   });
 });
-
 describe('the frame around an applied diagram', () => {
   const smallFrame = { ...frame, h: 100, w: 100 };
   const sizeOf = (editor: ReturnType<typeof createEditor>) => {

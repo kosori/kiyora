@@ -101,6 +101,7 @@ export {
   cornerSchema,
   DASHES,
   dashSchema,
+  frameStampStyle,
   shapeBaseSchema,
   styleSchema,
 } from './board/shape-base';
