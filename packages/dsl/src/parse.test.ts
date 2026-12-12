@@ -315,6 +315,75 @@ describe('parse', () => {
 		}
 	});
 
+	test('refuses an unsupported header with trailing args by first token, and still parses the rest as a graph', () => {
+		const chart = parse('chart bar\nLater Node\nOther -> Last');
+
+		expect(chart.diagnostics).toEqual([
+			{
+				code: 'unsupported-family',
+				message: 'unsupported family "chart"',
+				severity: 'error',
+				span: {
+					end: { column: 5, line: 1 },
+					start: { column: 1, line: 1 },
+				},
+			},
+		]);
+		assertGraph(chart.diagram);
+		expect(chart.diagram.nodes.map((node) => node.id)).toEqual([
+			'later-node',
+			'other',
+			'last',
+		]);
+		expect(chart.diagram.edges).toHaveLength(1);
+
+		const timeline = parse('timeline 2020\nLater Node\nOther -> Last');
+
+		expect(timeline.diagnostics).toEqual([
+			{
+				code: 'unsupported-family',
+				message: 'unsupported family "timeline"',
+				severity: 'error',
+				span: {
+					end: { column: 8, line: 1 },
+					start: { column: 1, line: 1 },
+				},
+			},
+		]);
+		assertGraph(timeline.diagram);
+		expect(timeline.diagram.nodes.map((node) => node.id)).toEqual([
+			'later-node',
+			'other',
+			'last',
+		]);
+		expect(timeline.diagram.edges).toHaveLength(1);
+	});
+
+	test('draws a capitalised native word and a refusal word in a declaration as graph nodes', () => {
+		const capitalised = parse('Timeline\nA -> B');
+
+		expect(capitalised.diagnostics).toEqual([]);
+		assertGraph(capitalised.diagram);
+		expect(capitalised.diagram.nodes.map((node) => node.id)).toEqual([
+			'timeline',
+			'a',
+			'b',
+		]);
+		expect(capitalised.diagram.edges).toHaveLength(1);
+
+		for (const source of [
+			'timeline = X\ntimeline -> Y',
+			'venn -> db',
+			'chart = Revenue\nchart -> db',
+		]) {
+			const result = parse(source);
+
+			expect(result.diagnostics).toEqual([]);
+			assertGraph(result.diagram);
+			expect(result.diagram.edges.length).toBeGreaterThan(0);
+		}
+	});
+
 	test('parses empty sequence diagram with optional title', () => {
 		const emptyResult = parse('sequence\n');
 		expect(emptyResult).toEqual({

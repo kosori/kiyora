@@ -14,6 +14,7 @@ import {
 	isBack,
 	isBidirectional,
 	isDotted,
+	NATIVE_REFUSED_FAMILIES,
 	resolveColor,
 	resolveCorner,
 	resolveFill,
@@ -337,6 +338,14 @@ describe('families', () => {
 			'sankey',
 			'infographic',
 			'chart',
+		]);
+		expect(NATIVE_REFUSED_FAMILIES).toEqual([
+			'timeline',
+			'venn',
+			'matrix',
+			'cycle',
+			'funnel',
+			'pyramid',
 		]);
 		expect(UNSUPPORTED_GRAPH_FAMILIES).toEqual(['wireframe']);
 	});

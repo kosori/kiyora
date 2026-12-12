@@ -3,6 +3,7 @@ import {
   FAMILIES,
   STANDALONE_FAMILIES,
   UNSUPPORTED_GRAPH_FAMILIES,
+  unsupportedFamilyWord,
 } from '@kiyora/dsl';
 
 /**
@@ -14,10 +15,10 @@ import {
 
 /**
  * Mermaid diagram headers the bridge still refuses, matched
- * case-sensitively as whole lines. The headers the converter covers —
- * `sequenceDiagram`, `erDiagram`/`classDiagram`, and
- * `graph`/`flowchart` with a direction — never reach this list;
- * everything else Mermaid keeps its refusal.
+ * case-sensitively by first token, with or without trailing arguments.
+ * The headers the converter covers — `sequenceDiagram`,
+ * `erDiagram`/`classDiagram`, and `graph`/`flowchart` with a direction —
+ * never reach this list; everything else Mermaid keeps its refusal.
  */
 export const MERMAID_HEADERS = [
   'stateDiagram',
@@ -28,6 +29,15 @@ export const MERMAID_HEADERS = [
   'quadrantChart',
   'requirementDiagram',
   'xychart-beta',
+  'sankey-beta',
+  'packet-beta',
+  'packet',
+  'block-beta',
+  'architecture-beta',
+  'swimlane-beta',
+  'treeView-beta',
+  'venn-beta',
+  'zenuml',
 ] as const;
 
 /** The first line the parser's preamble would act on: blank, comment, title and colormode lines skipped. */
@@ -67,24 +77,28 @@ export const lineSpan = (line: number, length: number) => ({
 /** The refusal a significant line earns before any parsing: an unsupported family, or a Mermaid header. */
 export const refusalFor = (significant: SignificantLine): Diagnostic | null => {
   const { text } = significant;
-  const lower = text.toLowerCase();
-  const refused = [...STANDALONE_FAMILIES, ...UNSUPPORTED_GRAPH_FAMILIES];
+  const [token0 = ''] = text.split(/\s+/);
 
-  if ((refused as readonly string[]).includes(lower)) {
+  if (
+    (MERMAID_HEADERS as readonly string[]).includes(token0) ||
+    /^C4[A-Z]/.test(token0)
+  ) {
     return {
       code: 'unsupported-family',
-      message: `unsupported family "${text}"`,
+      message: `Mermaid ${token0} diagrams aren't supported yet`,
       severity: 'error',
-      span: lineSpan(significant.line, text.length),
+      span: lineSpan(significant.line, token0.length),
     };
   }
 
-  if ((MERMAID_HEADERS as readonly string[]).includes(text)) {
+  const refused = unsupportedFamilyWord(text);
+
+  if (refused !== null) {
     return {
       code: 'unsupported-family',
-      message: `Mermaid ${text} diagrams aren't supported yet`,
+      message: `unsupported family "${refused}"`,
       severity: 'error',
-      span: lineSpan(significant.line, text.length),
+      span: lineSpan(significant.line, refused.length),
     };
   }
 
@@ -144,6 +158,8 @@ export const nearFamilyWarning = (
     !/^[A-Za-z][A-Za-z-]*$/.test(text) ||
     text.length < 5 ||
     Object.hasOwn(FAMILIES, lower) ||
+    (STANDALONE_FAMILIES as readonly string[]).includes(lower) ||
+    (UNSUPPORTED_GRAPH_FAMILIES as readonly string[]).includes(lower) ||
     lower === 'sequence'
   ) {
     return null;
