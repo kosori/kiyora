@@ -210,7 +210,7 @@ test('importing a board file adds it to the library and leaves the open board pa
   await openRow(page, rowsNamed(page, 'Imported'));
   await expect(importedRectangle(page)).toHaveAttribute(
     'fill',
-    'rgba(25, 113, 194, 0.2)'
+    'rgba(25, 113, 194, 0.35)'
   );
   await expect(importedRectangle(page)).toHaveAttribute('stroke', drawn.stroke);
   await expect(importedRectangle(page)).toHaveAttribute('stroke-width', '2');
@@ -346,7 +346,7 @@ test('a board saved before this build imports and saves as the newest version', 
   const legacyShape = page
     .getByTestId('board')
     .locator('path[d="M 200 150 L 400 150 L 400 300 L 200 300 Z"]');
-  await expect(legacyShape).toHaveAttribute('fill', 'rgba(25, 113, 194, 0.2)');
+  await expect(legacyShape).toHaveAttribute('fill', 'rgba(25, 113, 194, 0.35)');
   await expect(legacyShape).toHaveAttribute('stroke', '#1e1e1e');
 
   const saved = JSON.parse(await saveFile(page)) as { schemaVersion: number };

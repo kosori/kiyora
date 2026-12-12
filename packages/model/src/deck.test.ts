@@ -239,6 +239,76 @@ describe('building a deck', () => {
     expect(copiedMember?.kind).toBe('rectangle');
   });
 
+  it('remaps a duplicated slide’s source and connector ends to the copies', () => {
+    const link = {
+      end: 'arrow',
+      from: { kind: 'bound', shapeId: 'member-1' },
+      h: 0,
+      id: 'link-1',
+      kind: 'connector',
+      locked: false,
+      opacity: 1,
+      parentId: 'frame-1',
+      rotation: 0,
+      route: 'straight',
+      start: 'none',
+      style,
+      to: { kind: 'bound', shapeId: 'member-2' },
+      w: 0,
+      x: 20,
+      y: 80,
+    };
+    const sourced = frame({
+      id: 'frame-1',
+      source: {
+        generatedIds: ['member-1', 'member-2', 'ghost-1'],
+        stale: false,
+        text: 'Box',
+      },
+    });
+    const board1 = board(
+      [
+        sourced,
+        member({ id: 'member-1' }),
+        member({ id: 'member-2', x: 200 }),
+        link,
+      ],
+      [slide('frame-1')]
+    );
+    const copied = duplicateSlide(board1, 'frame-1');
+
+    const copyId = copied.deck[1]?.frameId;
+    const copy = copied.shapes.find((shape) => shape.id === copyId);
+    const copiedMembers = copied.shapes
+      .filter(
+        (shape) => shape.parentId === copyId && shape.kind === 'rectangle'
+      )
+      .map((shape) => shape.id);
+    expect(copy?.kind).toBe('frame');
+    expect(copy?.kind === 'frame' ? copy.source?.generatedIds : null).toEqual(
+      copiedMembers
+    );
+    expect(copiedMembers).not.toContain('member-1');
+    expect(copiedMembers).not.toContain('member-2');
+
+    const original = copied.shapes.find((shape) => shape.id === 'frame-1');
+    expect(
+      original?.kind === 'frame' ? original.source?.generatedIds : null
+    ).toEqual(['member-1', 'member-2', 'ghost-1']);
+
+    const copiedLink = copied.shapes.find(
+      (shape) => shape.kind === 'connector' && shape.id !== 'link-1'
+    );
+    expect(copiedLink?.kind === 'connector' ? copiedLink.from : null).toEqual({
+      kind: 'bound',
+      shapeId: copiedMembers[0],
+    });
+    expect(copiedLink?.kind === 'connector' ? copiedLink.to : null).toEqual({
+      kind: 'bound',
+      shapeId: copiedMembers[1],
+    });
+  });
+
   it('places a duplicated slide clear of the one it copies', () => {
     const board1 = board(
       [frame({ id: 'frame-1', w: 600, x: 40 })],
@@ -264,12 +334,20 @@ describe('a template', () => {
     const frameId = planted.deck[0]?.frameId;
     const shape = planted.shapes.find((item) => item.id === frameId);
     expect(shape?.kind).toBe('frame');
-    expect(shape?.style).toEqual(style);
+    // The frame alone is stamped; its template pieces keep the given style.
+    expect(shape?.style).toEqual({
+      ...style,
+      corner: 'rounded',
+      fillStyle: 'outline',
+      stroke: 'gray',
+      strokeWidth: 1,
+    });
 
     const pieces = planted.shapes.filter((item) => item.parentId === frameId);
     expect(pieces.length).toBe(title.pieces.length);
     for (const piece of pieces) {
       expect(piece.kind).toBe('text');
+      expect(piece.style).toEqual(style);
       expect(piece.text?.length ?? 0).toBeGreaterThan(0);
     }
   });

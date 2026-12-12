@@ -87,6 +87,40 @@ function getOrCreateGroup(
 	return id;
 }
 
+/**
+ * The crowfoot card word a coarse cardinality side names: `1` is exactly
+ * one, and `N`/`M` are swallowed into one-or-many — the `||--|{` glyphs,
+ * never the zero-or-more `o{` ones.
+ */
+function cardWord(side: string): string {
+	return side === '1' ? 'one' : 'one-or-many';
+}
+
+/**
+ * Find a coarse cardinality token (`X:Y`, each side `1`, `N` or `M`, any
+ * case) among a line's whitespace tokens, past the first token so a from-name
+ * precedes it. Returns the token's offset, its length, and both sides
+ * canonicalised uppercase, or `null`. Finer spellings (`0..1`, `1..*`) are
+ * deliberately not matched: upstream refuses them too.
+ */
+function cardinalityToken(
+	line: string
+): { index: number; length: number; x: string; y: string } | null {
+	for (const match of line.matchAll(/\S+/g)) {
+		const sides = /^([1NM]):([1NM])$/i.exec(match[0] ?? '');
+		const index = match.index ?? 0;
+		if (sides && index > 0) {
+			return {
+				index,
+				length: (match[0] ?? '').length,
+				x: (sides[1] ?? '').toUpperCase(),
+				y: (sides[2] ?? '').toUpperCase(),
+			};
+		}
+	}
+	return null;
+}
+
 function lookupEntity(state: ClassState, name: string): string | null {
 	const direct = state.entityByKey.get(name.toLowerCase());
 	if (direct) {
@@ -115,6 +149,17 @@ export function parseClass(source: string): ParseResult {
 	};
 	let title = '';
 	let direction: ClassDiagram['direction'];
+	// The family the first significant line names, for directive warnings that
+	// name it upstream (`font-size: isn't supported in erd diagrams; ignored`).
+	const firstWord = source
+		.split('\n')
+		.map((one) => stripComment(one).trim().toLowerCase())
+		.find((one) => one !== '')
+		?.split(/\s+/)[0];
+	const fam =
+		firstWord === 'erd' || firstWord === 'class' || firstWord === 'uml'
+			? firstWord
+			: 'class';
 
 	const lines = source.split('\n');
 	for (const [lineIndex, raw] of lines.entries()) {
@@ -130,7 +175,33 @@ export function parseClass(source: string): ParseResult {
 			continue;
 		}
 
-		if (state.currentEntity && rawLine === '}') {
+		// Diagram-level directives upstream honours only in the graph family:
+		// consumed here with the warning upstream gives, before any entity or
+		// relation reading can mistake them for one. `fit:` is warn-drop only
+		// (its layout is deferred), in both its spellings, as in graph.
+		const unsupportedKeyed = /^(font-size|spine)\s*:/i.exec(rawLine);
+		if (unsupportedKeyed) {
+			state.diagnostics.push({
+				code: 'attribute-ignored',
+				message: `${(unsupportedKeyed[1] ?? '').toLowerCase()}: isn't supported in ${fam} diagrams; ignored`,
+				severity: 'warning',
+				span: lineSpan,
+			});
+			continue;
+		}
+		if (/^fit\s*:\s*(.+)$/i.test(rawLine) || /^fit\s+(\S.*)$/i.test(rawLine)) {
+			state.diagnostics.push({
+				code: 'attribute-ignored',
+				message: "fit isn't drawn yet",
+				severity: 'warning',
+				span: lineSpan,
+			});
+			continue;
+		}
+
+		// A close line wearing `[attrs]` still closes: upstream accepts it and
+		// applies no colour, and the attrs are silently ignored here too.
+		if (state.currentEntity && /^\}\s*(\[.*\])?\s*$/.test(rawLine)) {
 			state.currentEntity = null;
 			continue;
 		}
@@ -229,8 +300,24 @@ export function parseClass(source: string): ParseResult {
 			direction = dirMatch[1]?.toLowerCase() as ClassDiagram['direction'];
 			continue;
 		}
+		const dirKeyed = /^direction\s*:\s*(.+)$/i.exec(rawLine);
+		if (dirKeyed) {
+			const val = (dirKeyed[1] ?? '').trim();
+			const v = val.toLowerCase();
+			if (['down', 'left', 'right', 'up'].includes(v)) {
+				direction = v as ClassDiagram['direction'];
+			} else {
+				state.diagnostics.push({
+					code: 'unknown-attribute',
+					message: `direction "${val}" is not supported (right, down, left, up)`,
+					severity: 'warning',
+					span: lineSpan,
+				});
+			}
+			continue;
+		}
 
-		if (rawLine === '}') {
+		if (/^\}\s*(\[.*\])?\s*$/.test(rawLine)) {
 			if (state.groupStack.length > 0) {
 				state.groupStack.pop();
 			} else {
@@ -304,6 +391,53 @@ export function parseClass(source: string): ParseResult {
 		}
 
 		const anchor = findConnector(rawLine, CLASS_ARROWS);
+
+		const card = cardinalityToken(rawLine);
+		if (card && (!anchor || card.index < anchor.index)) {
+			const after = rawLine.slice(card.index + card.length).trim();
+			if (after !== '') {
+				const fromName = unquote(
+					rawLine.slice(0, card.index).replace(/\s+/g, ' ').trim()
+				);
+				const colonIdx = findToken(after, ':');
+				const toSegment = colonIdx === -1 ? after : after.slice(0, colonIdx);
+				const toName = unquote(toSegment.replace(/\s+/g, ' ').trim());
+				const labelPart =
+					colonIdx === -1
+						? undefined
+						: unquote(after.slice(colonIdx + 1).trim()) || undefined;
+
+				const fromId = lookupEntity(state, fromName);
+				const toId = lookupEntity(state, toName);
+
+				if (!(fromId && toId)) {
+					state.diagnostics.push({
+						code: 'expected-node-name',
+						message: `relation references an undeclared table (${
+							fromId ? toName : fromName
+						})`,
+						severity: 'error',
+						span: lineSpan,
+					});
+					continue;
+				}
+
+				const relation: Relation = {
+					cardinality: `${card.x}:${card.y}`,
+					from: fromId,
+					fromCard: cardWord(card.x),
+					span: lineSpan,
+					to: toId,
+					toCard: cardWord(card.y),
+				};
+				if (labelPart) {
+					relation.label = labelPart;
+				}
+				state.relations.push(relation);
+				continue;
+			}
+		}
+
 		if (anchor) {
 			const colonIdx = findToken(rawLine, ':', anchor.index + 1);
 			const headText = colonIdx === -1 ? rawLine : rawLine.slice(0, colonIdx);

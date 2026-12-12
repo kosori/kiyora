@@ -1,5 +1,12 @@
 import type { Diagnostic } from '@kiyora/dsl';
 
+import { convertClassLine } from './mermaid-class';
+import {
+  flushMermaidClass,
+  type MermaidClassState,
+  newMermaidClassState,
+} from './mermaid-class-shared';
+import { convertErdLine } from './mermaid-er';
 import {
   convertFlowLine,
   type FlowchartState,
@@ -16,13 +23,14 @@ import {
 } from './mermaid-shared';
 
 /**
- * The Mermaid converter: a subset of Mermaid `sequenceDiagram` and of
- * `graph`/`flowchart` with a direction, rewritten line by line into native
- * source. Every input line becomes exactly one output line — a dropped
- * line becomes a comment and earns a warning — except flowchart node
- * declarations and the direction directive, appended at the end, where
- * the native grammar's later declaration wins. Anything else is not
- * converted at all and keeps its refusal.
+ * The Mermaid converter: a subset of Mermaid `sequenceDiagram`, of
+ * `graph`/`flowchart` with a direction, and of `erDiagram`/`classDiagram`,
+ * rewritten line by line into native source. Every input line becomes
+ * exactly one output line — a dropped line becomes a comment and earns a
+ * warning — except flowchart node declarations and the direction directive,
+ * appended at the end where the native grammar's later declaration wins,
+ * and the class families, whose blocks and relations buffer to the end.
+ * Anything else is not converted at all and keeps its refusal.
  */
 
 export type { MermaidConversion } from './mermaid-shared';
@@ -39,7 +47,7 @@ const DIRECTIONS: Record<string, string> = {
 /** What detection found: the family, its header line, and its frontmatter title. */
 type Detected = {
   direction?: string;
-  family: 'flowchart' | 'sequence';
+  family: 'class' | 'erd' | 'flowchart' | 'sequence';
   fenceClose: number;
   fenceOpen: number;
   headerLine: number;
@@ -49,7 +57,8 @@ type Detected = {
 /**
  * Detect a convertible Mermaid header: the first significant line —
  * blanks, `%%` comments and `---` frontmatter skipped — naming
- * `sequenceDiagram`, or `graph`/`flowchart` with a direction token.
+ * `sequenceDiagram`, `erDiagram` or `classDiagram`, or
+ * `graph`/`flowchart` with a direction token.
  */
 const detect = (lines: readonly string[]): Detected | null => {
   let fenceClose = -1;
@@ -87,6 +96,16 @@ const detect = (lines: readonly string[]): Detected | null => {
         ? { ...base, family: 'sequence' as const }
         : { ...base, family: 'sequence' as const, title };
     }
+    if (head === 'erDiagram') {
+      return title === undefined
+        ? { ...base, family: 'erd' as const }
+        : { ...base, family: 'erd' as const, title };
+    }
+    if (head === 'classDiagram') {
+      return title === undefined
+        ? { ...base, family: 'class' as const }
+        : { ...base, family: 'class' as const, title };
+    }
     const direction =
       (head === 'flowchart' || head === 'graph') && tokens[1] !== undefined
         ? DIRECTIONS[tokens[1].toLowerCase()]
@@ -117,6 +136,10 @@ export const convertMermaid = (source: string): MermaidConversion | null => {
   const diagnostics: Diagnostic[] = [];
   const outputs: string[] = [];
   const flow: FlowchartState = newFlowchartState();
+  const classState: MermaidClassState | null =
+    found.family === 'erd' || found.family === 'class'
+      ? newMermaidClassState(found.family)
+      : null;
   let titleEmitted = false;
 
   for (let index = 0; index < lines.length; index += 1) {
@@ -156,7 +179,7 @@ export const convertMermaid = (source: string): MermaidConversion | null => {
       continue;
     }
     if (index === found.headerLine) {
-      outputs.push(found.family === 'sequence' ? 'sequence' : 'flowchart');
+      outputs.push(found.family);
       continue;
     }
     const trailing = comment === null ? '' : ` //${comment}`;
@@ -165,6 +188,14 @@ export const convertMermaid = (source: string): MermaidConversion | null => {
       outputs.push(
         converted === null ? droppedLine(trimmed) : converted + trailing
       );
+      continue;
+    }
+    if (classState !== null) {
+      if (classState.kind === 'erd') {
+        convertErdLine(code, line, comment, classState, diagnostics, outputs);
+      } else {
+        convertClassLine(code, line, comment, classState, diagnostics, outputs);
+      }
       continue;
     }
     const converted = convertFlowLine(code, flow);
@@ -179,6 +210,9 @@ export const convertMermaid = (source: string): MermaidConversion | null => {
     }
   }
 
+  if (classState !== null) {
+    flushMermaidClass(classState, outputs);
+  }
   if (found.family === 'flowchart') {
     if (found.direction !== undefined) {
       outputs.push(`direction ${found.direction}`);
@@ -193,9 +227,18 @@ export const convertMermaid = (source: string): MermaidConversion | null => {
     }
   }
 
+  const familyLabel =
+    found.family === 'sequence'
+      ? 'Sequence diagram'
+      : found.family === 'erd'
+        ? 'ERD'
+        : found.family === 'class'
+          ? 'Class diagram'
+          : 'Flowchart';
+
   return {
     diagnostics,
-    familyLabel: found.family === 'sequence' ? 'Sequence diagram' : 'Flowchart',
+    familyLabel,
     text: outputs.join('\n'),
   };
 };

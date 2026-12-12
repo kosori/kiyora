@@ -519,6 +519,131 @@ A -> B -> C: multi
 		]);
 	});
 
+	test('reads the keyed font-size directive onto the graph, clamped with a warning out of range', () => {
+		const keyed = parse('font-size: 28\nA -> B');
+		const clamped = parse('font-size: 99\nA');
+		const bogus = parse('font-size: big\nA');
+
+		if (keyed.diagram.kind === 'graph') {
+			expect(keyed.diagram.fontSize).toBe(28);
+		}
+		expect(keyed.diagnostics).toEqual([]);
+		if (clamped.diagram.kind === 'graph') {
+			expect(clamped.diagram.fontSize).toBe(40);
+		}
+		expect(clamped.diagnostics).toMatchObject([
+			{
+				code: 'attribute-ignored',
+				message: 'font-size 99 is out of range 10..40; clamped to 40',
+				severity: 'warning',
+			},
+		]);
+		if (bogus.diagram.kind === 'graph') {
+			expect(bogus.diagram.fontSize).toBeUndefined();
+		}
+		expect(bogus.diagnostics).toMatchObject([
+			{
+				code: 'unknown-attribute',
+				message: 'font-size "big" is not a number',
+				severity: 'warning',
+			},
+		]);
+	});
+
+	test('warn-drops the word forms of font-size, spine and fit, leaving no junk nodes', () => {
+		const fontWord = parse('font-size 28\nA -> B');
+		const fontAlpha = parse('fontsize 28\nA -> B');
+		const spineWord = parse('spine A -> B\nA');
+		const fitWord = parse('fit wide\nA');
+		const fitKeyed = parse('fit: 16:9\nA');
+
+		for (const result of [fontWord, fontAlpha]) {
+			if (result.diagram.kind === 'graph') {
+				expect(result.diagram.fontSize).toBeUndefined();
+				expect(result.diagram.nodes.map((n) => n.label)).toEqual(['A', 'B']);
+			}
+			expect(result.diagnostics).toMatchObject([
+				{
+					code: 'attribute-ignored',
+					message: 'font-size needs a colon; word form ignored',
+					severity: 'warning',
+				},
+			]);
+		}
+		if (spineWord.diagram.kind === 'graph') {
+			expect(spineWord.diagram.spine).toBeUndefined();
+			expect(spineWord.diagram.nodes.map((n) => n.label)).toEqual(['A']);
+			expect(spineWord.diagram.edges).toEqual([]);
+		}
+		expect(spineWord.diagnostics).toMatchObject([
+			{
+				code: 'attribute-ignored',
+				message: 'spine needs a colon; word form ignored',
+				severity: 'warning',
+			},
+		]);
+		for (const result of [fitWord, fitKeyed]) {
+			if (result.diagram.kind === 'graph') {
+				expect(result.diagram.nodes.map((n) => n.label)).toEqual(['A']);
+			}
+			expect(result.diagnostics).toMatchObject([
+				{
+					code: 'attribute-ignored',
+					message: "fit isn't drawn yet",
+					severity: 'warning',
+				},
+			]);
+		}
+	});
+
+	test('warns on a per-node font-size attribute as on any unknown attribute key', () => {
+		const result = parse('A [font-size: 28]');
+
+		expect(result.diagnostics).toMatchObject([
+			{
+				code: 'unknown-attribute',
+				message: 'unknown attribute "font-size"',
+				severity: 'warning',
+			},
+		]);
+		if (result.diagram.kind === 'graph') {
+			expect(result.diagram.fontSize).toBeUndefined();
+		}
+	});
+
+	test('reads the keyed spine directive as node ids in chain order, declaring its nodes', () => {
+		const result = parse('spine: A -> B -> C\nA -> B\nB -> C\nC -> D');
+		const undeclared = parse('spine: A -> B\nC');
+
+		if (result.diagram.kind === 'graph') {
+			expect(result.diagram.spine).toEqual(['a', 'b', 'c']);
+		}
+		expect(result.diagnostics).toEqual([]);
+		if (undeclared.diagram.kind === 'graph') {
+			expect(undeclared.diagram.spine).toEqual(['a', 'b']);
+			expect(undeclared.diagram.nodes.map((n) => n.id)).toEqual([
+				'c',
+				'a',
+				'b',
+			]);
+		}
+	});
+
+	test('warns and consumes font-size in a mindmap instead of taking it as the central node', () => {
+		const result = parse('mindmap\nfont-size: 28\nRoot\n- Branch');
+
+		expect(result.diagnostics).toMatchObject([
+			{
+				code: 'attribute-ignored',
+				message: "font-size: isn't supported in mindmap diagrams; ignored",
+				severity: 'warning',
+			},
+		]);
+		if (result.diagram.kind === 'mindmap') {
+			expect(result.diagram.root.label).toBe('Root');
+		}
+	});
+
 	test('gives duplicate mindmap labels distinct branch ids', () => {
 		const result = parse('mindmap\nRoot\n- Same\n- Same\n  - Same');
 
@@ -585,33 +710,98 @@ actor Client
 		}
 	});
 
-	test('traps self-messages, drops them from AST, and emits a self-edge warning with source span', () => {
+	test('keeps self-messages in the AST like any other message', () => {
 		const source = `sequence
 Alice -> Alice: self call
 Alice -> Bob: ok
 `;
 		const result = parse(source);
+		expect(result.diagnostics).toEqual([]);
 		expect(result.diagram.kind).toBe('sequence');
 		if (result.diagram.kind === 'sequence') {
 			expect(result.diagram.actors.map((a) => a.id)).toEqual(['alice', 'bob']);
-			expect(result.diagram.messages).toHaveLength(1);
-			expect(result.diagram.messages[0]).toMatchObject({
-				from: 'alice',
-				label: 'ok',
-				to: 'bob',
-			});
+			expect(result.diagram.messages).toMatchObject([
+				{ from: 'alice', label: 'self call', to: 'alice' },
+				{ from: 'alice', label: 'ok', to: 'bob' },
+			]);
+			expect(result.diagram.activations).toBeUndefined();
+			expect(result.diagram.notes).toBeUndefined();
 		}
+	});
+
+	test('records activations with the row count at each line, auto-declaring the actor', () => {
+		const source = `sequence
+Alice -> Bob: hello
+activate Bob
+Bob -> Alice: reply
+deactivate Bob
+`;
+		const result = parse(source);
+		expect(result.diagnostics).toEqual([]);
+		if (result.diagram.kind === 'sequence') {
+			expect(result.diagram.activations).toMatchObject([
+				{ actor: 'bob', index: 1, kind: 'activate' },
+				{ actor: 'bob', index: 2, kind: 'deactivate' },
+			]);
+			expect(result.diagram.activations?.[0]?.span.start.line).toBe(3);
+		}
+	});
+
+	test('warns on a deactivate with no activate, and still records it', () => {
+		const result = parse('sequence\ndeactivate Bob\n');
+
 		expect(result.diagnostics).toEqual([
-			{
-				code: 'self-edge',
-				message: 'self-edges are not drawn',
+			expect.objectContaining({
+				code: 'unmatched-block',
+				message: 'deactivate without activate for "Bob"',
 				severity: 'warning',
-				span: {
-					end: { column: 25, line: 2 },
-					start: { column: 1, line: 2 },
-				},
-			},
+			}),
 		]);
+		if (result.diagram.kind === 'sequence') {
+			expect(result.diagram.actors.map((a) => a.id)).toEqual(['bob']);
+			expect(result.diagram.activations).toMatchObject([
+				{ actor: 'bob', index: 0, kind: 'deactivate' },
+			]);
+		}
+	});
+
+	test('records notes left, right and over, keeping colons in the text', () => {
+		const source = `sequence
+Alice -> Bob: hello
+note right of Bob: at 10:30
+note left of Alice: hi
+note over Alice, Bob: both
+note over Bob : solo
+Bob -> Alice: reply
+`;
+		const result = parse(source);
+		expect(result.diagnostics).toEqual([]);
+		if (result.diagram.kind === 'sequence') {
+			expect(result.diagram.notes).toMatchObject([
+				{ actors: ['bob'], index: 1, placement: 'right', text: 'at 10:30' },
+				{ actors: ['alice'], index: 2, placement: 'left', text: 'hi' },
+				{
+					actors: ['alice', 'bob'],
+					index: 3,
+					placement: 'over',
+					text: 'both',
+				},
+				{ actors: ['bob'], index: 4, placement: 'over', text: 'solo' },
+			]);
+		}
+	});
+
+	test('ignores a note line with no colon, declaring no junk actor', () => {
+		const result = parse('sequence\nnote over Bob hi there\nAlice -> Carol: ok\n');
+
+		expect(result.diagnostics).toEqual([]);
+		if (result.diagram.kind === 'sequence') {
+			expect(result.diagram.notes).toBeUndefined();
+			expect(result.diagram.actors.map((a) => a.id)).toEqual([
+				'alice',
+				'carol',
+			]);
+		}
 	});
 
 	test('delegates mindmap keyword to parseMindmap and extracts title and central node', () => {

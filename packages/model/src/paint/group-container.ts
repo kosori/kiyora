@@ -2,7 +2,7 @@ import type { GroupShape, Shape } from '../board/schema';
 import { textInBox } from '../text/layout';
 import { boxPath } from './box';
 import { shapeBounds } from './figures';
-import { GROUP_LABEL_STRIP } from './group-box';
+import { GROUP_ALPHA, GROUP_LABEL_STRIP } from './group-box';
 import type { Paint, PaintContext } from './paint';
 import { FOREGROUND, paintColour } from './palette';
 import { roundedRect } from './shape-path';
@@ -10,10 +10,12 @@ import { roundedRect } from './shape-path';
 /**
  * Paints one labelled group: the container its label earns, derived from what
  * it holds rather than read from its stored box — a rounded box when its
- * corner asks, filled with its own colour at the pastel alpha whatever its
+ * corner asks, filled with its own colour at the group alpha whatever its
  * fill style, stroked in the foreground ink, and its label in the strip at
- * its head. An empty group paints nothing. The members paint themselves
- * through the nesting the walker builds, over this container.
+ * its head. The container starts below that strip, so the label sits outside
+ * and above the box it names; the padded bounds still hold both. An empty
+ * group paints nothing. The members paint themselves through the nesting the
+ * walker builds, over this container.
  */
 export const paintGroupContainer = (
   group: GroupShape,
@@ -29,11 +31,11 @@ export const paintGroupContainer = (
   }
   const pseudo: GroupShape = {
     ...group,
-    h: bounds.h,
+    h: bounds.h - GROUP_LABEL_STRIP,
     rotation: 0,
     w: bounds.w,
     x: bounds.x,
-    y: bounds.y,
+    y: bounds.y + GROUP_LABEL_STRIP,
   };
   const base = boxPath(pseudo, context);
   const d =
@@ -55,7 +57,11 @@ export const paintGroupContainer = (
       {
         ...base,
         d,
-        fill: paintColour(group.style.fill, context.theme, 0.2 * group.opacity),
+        fill: paintColour(
+          group.style.fill,
+          context.theme,
+          GROUP_ALPHA * group.opacity
+        ),
         stroke: ink,
         strokeWidth: group.style.strokeWidth,
       },

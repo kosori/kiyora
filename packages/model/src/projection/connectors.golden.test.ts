@@ -109,7 +109,7 @@ describe('projecting connectors to SVG', () => {
     expect(inks.filter((path) => /fill="#1e1e1e"/.test(path))).toHaveLength(1);
   });
 
-  it('draws the route once: the line, its head and the label chip over them', () => {
+  it('draws the route once: the line, the label chip and its head', () => {
     const source = board([
       rectangle('left', 0, 0),
       rectangle('right', 300, 40),
@@ -122,6 +122,9 @@ describe('projecting connectors to SVG', () => {
 
     expect(node?.paths).toHaveLength(3);
     expect(svg.match(/<path /g)).toHaveLength(5);
+    expect(svg.indexOf('fill="#ffffff"')).toBeLessThan(
+      svg.indexOf('fill="#1e1e1e"')
+    );
   });
 
   it('draws the label as visible text, never the invisible `none`', () => {

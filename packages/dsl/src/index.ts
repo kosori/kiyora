@@ -25,6 +25,7 @@ export { parseClass } from './class';
 export { parseMindmap } from './mindmap';
 export { parseSequence } from './sequence';
 export type {
+	Activation,
 	Actor,
 	ClassDiagram,
 	Color,
@@ -47,6 +48,7 @@ export type {
 	ParseResult,
 	Position,
 	Relation,
+	SeqNote,
 	SequenceDiagram,
 	Span,
 } from './types';

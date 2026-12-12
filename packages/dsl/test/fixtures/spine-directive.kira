@@ -1,0 +1,4 @@
+spine: A -> B -> C
+A -> B
+B -> C
+C -> D

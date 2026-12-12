@@ -15,12 +15,11 @@ import {
 /**
  * Mermaid diagram headers the bridge still refuses, matched
  * case-sensitively as whole lines. The headers the converter covers —
- * `sequenceDiagram` and `graph`/`flowchart` with a direction — never
- * reach this list; everything else Mermaid keeps its refusal.
+ * `sequenceDiagram`, `erDiagram`/`classDiagram`, and
+ * `graph`/`flowchart` with a direction — never reach this list;
+ * everything else Mermaid keeps its refusal.
  */
 export const MERMAID_HEADERS = [
-  'classDiagram',
-  'erDiagram',
   'stateDiagram',
   'stateDiagram-v2',
   'gitGraph',

@@ -24,3 +24,20 @@ Evidence: `bunx koboyo check` (koboyo 0.15.0) on `arrows: elbow\nA -> B` passes 
 
 - `packages/dsl/src` is no longer byte-identical to the copied parser; the golden fixtures remain its specification, and new behaviour gets new fixtures generated from the parser, never hand-written.
 - Diagnostics stay honest (invariant 7): a refusal or a duplicate title is a named diagnostic with a span, never a silent drop or a junk node.
+
+## Polish-2 amendments (A6–A11)
+
+Recorded ahead of their slices: each entry is probed Koboyo behaviour the polish-2 work implements against, and an entry is not implemented because it is recorded here. Per invariant 3, Koboyo measurements are qualitative targets only; every layout constant this work ships is Kiyora's own.
+
+- **A6 — Cardinality-token relations.** In class and ERD grammar, `A 1:N B: label` sets `fromCard`/`toCard` on the relation, and the label stays centre-only: Koboyo draws no end text, glyphs only. Coarse `1:N` is one-or-many — the `||--|{` glyphs, not `||--o{`. Dotted crowfoot tokens (`||..o{`) draw the same glyphs dashed. The connector scan goes longest-first, so a dotted token is never misread as a shorter token plus junk.
+  Evidence: CLI probe — glyphs only, no end text; `1:N` renders as one-or-many.
+- **A7 — Class tolerance.** `direction:` takes the colon form. A close-line `}[attrs]` closes the class silently, ignoring the attrs: Koboyo accepts it and applies no colour, and Kiyora matches. Field keys are bare `pk`/`fk` only — Koboyo warns and drops `(pk)` too; Kiyora's parser is unchanged here, and its render spelling becomes `(pk)` in a later slice.
+  Evidence: CLI probe — `}[attrs]` accepted with no colour applied; `(pk)` warned and dropped upstream.
+- **A8 — Sequence activation, notes and self-messages.** `activate`/`deactivate`, `note left/right/over`, and self-messages join the sequence grammar; this supersedes the sequence non-goal above for those three, while blocks stay deferred to a later PR. Koboyo's native block syntax is braces — `loop X { … }`, `} else {` — recorded here as the target spelling. Until the blocks slice, the mermaid converter still drops block lines with a warning; a later slice converts them to braces while the bridge still warns them undrawn.
+  Evidence: CLI probe for the brace spelling; code for the converter's current drop.
+- **A9 — Keyed `font-size:` and `spine:`; `fit:` warn-drop.** `font-size:` is honoured in the graph family only; in ERD and mindmap it is warn-ignored, matching upstream. The word form is warn-dropped in Kiyora — a deliberate honesty divergence from Koboyo's junk node (invariant 7). `spine:` keyed-aligns a chain. `fit:` is warn-drop only in this PR.
+  Evidence: CLI probe — keyed form honoured upstream in graph, ignored in ERD/mindmap; word form becomes a junk node upstream.
+- **A10 — Mindmap title stamp.** An authored title always stamps, even when it equals the root label; an untitled mindmap stamps the root label. This is the live app's behaviour and it wins over the CLI, where no title stamped "Diagram" — the discrepancy is recorded, not matched.
+  Evidence: live app; CLI probe disagrees (no-title stamps "Diagram").
+- **A11 — Schema v5, one bump.** A single bump carries an anchor offset field (the sequence desync) and a `staircase` route enum (self-calls). Explicitly not riders: a `textColour` field (derived contrast paint instead), connector end labels (the CLI proves Koboyo has none), a badge-inside enum, and a stadium figure.
+  Evidence: code — sequence anchor desync and self-call routing in the current paint path; CLI probe — no connector end labels upstream.

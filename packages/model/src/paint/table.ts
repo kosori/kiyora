@@ -4,7 +4,12 @@ import { type PaintText, textInBox } from '../text/layout';
 import { DEFAULT_TEXT_STYLE } from '../text/style';
 import { paintBox } from './box';
 import type { Paint, PaintContext, PaintPath } from './paint';
-import { FOREGROUND, paintColour } from './palette';
+import {
+  contrastForeground,
+  FILL_ALPHA,
+  FOREGROUND,
+  paintColour,
+} from './palette';
 import { polygon, polyline } from './shape-path';
 
 /**
@@ -14,8 +19,12 @@ import { polygon, polyline } from './shape-path';
  * scales the grid rather than asking a second stored size to stay in step.
  */
 
-/** The alpha a header row's band lays over the table's own fill. */
-const HEADER_ALPHA = 0.08;
+/**
+ * The floor of a header row's band alpha: a bold table bands saturated, a
+ * pastel one at its own tint, and an outline one — whose body shows nothing —
+ * still bands its fill at this alpha.
+ */
+const HEADER_BAND_ALPHA = 0.35;
 
 /** The alpha the internal gridlines paint at, so they read as rules and not walls. */
 const GRID_ALPHA = 0.25;
@@ -52,6 +61,17 @@ const rowRule = (
   strokeWidth: 1,
 });
 
+/** The colour a header row's band paints in: the table's own fill, at least the band alpha. */
+const headerBandFill = (shape: TableShape, context: PaintContext): string =>
+  paintColour(
+    shape.style.fill,
+    context.theme,
+    Math.min(
+      1,
+      Math.max(FILL_ALPHA[shape.style.fillStyle], HEADER_BAND_ALPHA)
+    ) * shape.opacity
+  );
+
 /** The tinted band the header row wears, drawn over the table's own fill. */
 const headerBand = (shape: TableShape, context: PaintContext): PaintPath => ({
   d: polygon(shape, [
@@ -60,7 +80,7 @@ const headerBand = (shape: TableShape, context: PaintContext): PaintPath => ({
     [1, 1 / shape.rows.length],
     [0, 1 / shape.rows.length],
   ]),
-  fill: paintColour(FOREGROUND, context.theme, HEADER_ALPHA * shape.opacity),
+  fill: headerBandFill(shape, context),
 });
 
 /**
@@ -76,6 +96,9 @@ const cellText = (
 ): PaintText[] => {
   const style = shape.textStyle ?? DEFAULT_TEXT_STYLE;
   const fill = paintColour(FOREGROUND, context.theme, shape.opacity);
+  const headerFill = shape.headerRow
+    ? contrastForeground(headerBandFill(shape, context), context.theme)
+    : fill;
   const text: PaintText[] = [];
 
   for (let row = 0; row < shape.rows.length; row += 1) {
@@ -87,11 +110,18 @@ const cellText = (
       }
       const box = tableCellBox(shape, row, column);
       text.push(
-        ...textInBox(box, value, style, measure, fill, {
-          bold: shape.headerRow && row === 0,
-          origin: { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 },
-          ...(shape.rotation === 0 ? {} : { rotation: shape.rotation }),
-        })
+        ...textInBox(
+          box,
+          value,
+          style,
+          measure,
+          shape.headerRow && row === 0 ? headerFill : fill,
+          {
+            bold: shape.headerRow && row === 0,
+            origin: { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 },
+            ...(shape.rotation === 0 ? {} : { rotation: shape.rotation }),
+          }
+        )
       );
     }
   }

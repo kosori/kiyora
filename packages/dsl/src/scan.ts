@@ -129,11 +129,22 @@ export function splitListOffsets(
 }
 
 /**
- * The bare `>` token needs surrounding whitespace so `A>B` is not an edge;
- * every other connector token already starts with a non-word character.
+ * One connector token ready to scan: the bare `>` token padded with
+ * surrounding whitespace so `A>B` is not an edge (every other token already
+ * starts with a non-word character), carried beside its unpadded spelling.
  */
-function padTokens(tokens: readonly string[]): string[] {
-	return tokens.map((t) => (t === '>' ? ` ${t} ` : t));
+type PaddedToken = { pad: string; token: string };
+
+/**
+ * The tokens longest-first (stable for equal length, so list order breaks
+ * ties), each padded where the bare `>` needs it. Trying the longest match
+ * at each index means `--|>` beats `--` and `..>` beats `..` whatever order
+ * the caller listed them in.
+ */
+function longestFirst(tokens: readonly string[]): PaddedToken[] {
+	return tokens
+		.map((token) => ({ pad: token === '>' ? ` ${token} ` : token, token }))
+		.sort((a, b) => b.pad.length - a.pad.length);
 }
 
 /**
@@ -147,7 +158,7 @@ export function findConnector(
 	tokens: readonly string[],
 	from = 0
 ): { index: number; token: string } | null {
-	const padded = padTokens(tokens);
+	const padded = longestFirst(tokens);
 	let inQuote = false;
 	let depth = 0;
 	for (let i = 0; i < source.length; i += 1) {
@@ -170,15 +181,11 @@ export function findConnector(
 		if (depth > 0 || i < from) {
 			continue;
 		}
-		for (let k = 0; k < padded.length; k += 1) {
-			const pad = padded[k] ?? '';
+		for (const { pad, token } of padded) {
 			if (source.startsWith(pad, i)) {
 				// Report the unpadded token position: for the bare `>`
 				// (padded to ` > `) the match starts at the leading space.
-				return {
-					index: i + pad.indexOf(tokens[k] ?? ''),
-					token: tokens[k] ?? '',
-				};
+				return { index: i + pad.indexOf(token), token };
 			}
 		}
 	}
@@ -200,12 +207,12 @@ export function scanHops(
 	first: string;
 	hops: { segment: string; start: number; token: string }[];
 } | null {
-	const padded = padTokens(tokens);
+	const padded = longestFirst(tokens);
 	const hops: { segment: string; start: number; token: string }[] = [];
 	let cursor = 0;
 	let firstText: string | undefined;
 	for (;;) {
-		let found: { index: number; token: string } | null = null;
+		let found: { index: number; token: string; width: number } | null = null;
 		let inQuote = false;
 		let depth = 0;
 		for (let o = cursor; o < source.length; o += 1) {
@@ -228,9 +235,9 @@ export function scanHops(
 			if (depth > 0) {
 				continue;
 			}
-			for (let k = 0; k < padded.length; k += 1) {
-				if (source.startsWith(padded[k] ?? '', o)) {
-					found = { index: o, token: tokens[k] ?? '' };
+			for (const { pad, token } of padded) {
+				if (source.startsWith(pad, o)) {
+					found = { index: o, token, width: pad.length };
 					break;
 				}
 			}
@@ -251,7 +258,7 @@ export function scanHops(
 				last.start = cursor;
 			}
 		}
-		const width = (padded[tokens.indexOf(found.token)] ?? '').length;
+		const width = found.width;
 		hops.push({ segment: '', start: found.index + width, token: found.token });
 		cursor = found.index + width;
 	}

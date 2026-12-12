@@ -128,7 +128,7 @@ describe('projecting a board to SVG', () => {
     const svg = projectBoard(rectangleBoard(), light);
 
     expect(svg).toBe(golden('rectangle.svg'));
-    expect(filled(svg)).toEqual([['rgba(25, 113, 194, 0.2)', '#1e1e1e']]);
+    expect(filled(svg)).toEqual([['rgba(25, 113, 194, 0.35)', '#1e1e1e']]);
   });
 
   it('matches the committed golden for a board, and paints every fill and stroke in order', () => {
@@ -176,7 +176,7 @@ describe('projecting a board to SVG', () => {
     const tint = rectangleBoard();
 
     expect(filled(projectBoard(tint, { theme: 'dark' }))).toEqual([
-      ['rgba(116, 192, 252, 0.2)', '#e9ecef'],
+      ['rgba(116, 192, 252, 0.35)', '#e9ecef'],
     ]);
   });
 

@@ -11,6 +11,7 @@ import { nextId } from '../deck';
 import { LAYOUT_INSET, layoutGraph } from '../layout/layered';
 import type { Bounds } from '../paint/figures';
 import { NOTE_STYLE } from '../paint/sticky';
+import { DEFAULT_TEXT_STYLE } from '../text/style';
 import type { Measurer } from '../text/wrap';
 import { mapClass } from './class';
 import { diagnoseSource, hasRefusal } from './diagnose';
@@ -45,9 +46,11 @@ export type SourceMapping = {
 
 /**
  * What a mapping call may hand over beyond the source itself: a text measurer
- * that widens graph nodes to fit their labels. Absent, graph nodes take the
- * default box exactly as they always have; the other families size their own
- * shapes and ignore it.
+ * that widens graph nodes to fit their labels, shrink-to-fits sequence
+ * participants to theirs, and sizes mindmap nodes by depth to theirs. Absent,
+ * graph nodes, participants and mindmap branches alike take their default
+ * boxes exactly as they always have; the other families size their own shapes
+ * and ignore it.
  */
 export type SourceMappingOptions = {
   measure?: Measurer;
@@ -64,12 +67,12 @@ const titleShapeOf = (
   id: nextId('text', used),
   kind: 'text',
   locked: false,
-  opacity: 1,
+  opacity: 0.55,
   parentId: frame.id,
   rotation: 0,
   style,
   text: title,
-  textStyle: { align: 'left', size: 16, valign: 'top' },
+  textStyle: { align: 'left', size: 12, valign: 'top' },
   w: frame.w - LAYOUT_INSET * 2,
   x: frame.x + LAYOUT_INSET,
   y: frame.y + 12,
@@ -109,8 +112,9 @@ const stampTitleLast = (
  *
  * A label is carried as its source text, never pre-wrapped: the paint walker
  * measures it with the same injected measurer a drawn label uses. Given one
- * through `options`, graph nodes instead widen to fit their labels as they
- * are laid out; every other family keeps its own sizes.
+ * through `options`, graph nodes widen and sequence participants
+ * shrink-to-fit their labels as they are laid out; every other family keeps
+ * its own sizes.
  *
  * Never throws: an empty or unreadable source maps to no shapes, and the frame
  * simply holds none of its own.
@@ -134,7 +138,14 @@ export const mapSource = (
   if (diagram.kind === 'sequence') {
     const title = titleTextOf(effective, diagram);
     const insetTop = LAYOUT_INSET + (title === '' ? 0 : TITLE_SHIFT);
-    const shapes = mapSequence(diagram, frame, style, existing, insetTop);
+    const shapes = mapSequence(
+      diagram,
+      frame,
+      style,
+      existing,
+      insetTop,
+      options?.measure
+    );
 
     return {
       diagnostics,
@@ -161,7 +172,14 @@ export const mapSource = (
   if (diagram.kind === 'mindmap') {
     const title = titleTextOf(effective, diagram);
     const insetTop = LAYOUT_INSET + (title === '' ? 0 : TITLE_SHIFT);
-    const shapes = mapMindmap(diagram, frame, style, existing, insetTop);
+    const shapes = mapMindmap(
+      diagram,
+      frame,
+      style,
+      existing,
+      insetTop,
+      options?.measure
+    );
 
     return {
       diagnostics,
@@ -185,6 +203,8 @@ export const mapSource = (
   const layout = layoutGraph(diagram, frame, {
     inset: diagram.groups.length > 0 ? GROUP_INSET : LAYOUT_INSET,
     ...(options?.measure === undefined ? {} : { measure: options.measure }),
+    ...(diagram.fontSize === undefined ? {} : { fontSize: diagram.fontSize }),
+    ...(diagram.spine === undefined ? {} : { spine: [diagram.spine] }),
   });
   const shift = title === '' ? 0 : TITLE_SHIFT;
   const placedGroups = layout.groups.map((placement) => ({
@@ -241,6 +261,14 @@ export const mapSource = (
         rotation: 0,
         style: nodeStyle(base, node),
         text: node.label,
+        ...(diagram.fontSize === undefined
+          ? {}
+          : {
+              textStyle: {
+                ...DEFAULT_TEXT_STYLE,
+                size: diagram.fontSize,
+              },
+            }),
         w: placement.w,
         x: placement.x,
         y: placement.y,

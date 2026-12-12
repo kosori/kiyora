@@ -34,6 +34,7 @@ export {
   migratePayload,
   versionOf,
 } from './board/migrations';
+export { remapShapeReferences } from './board/remap';
 export {
   type Anchor,
   anchorSchema,
@@ -100,6 +101,7 @@ export {
   cornerSchema,
   DASHES,
   dashSchema,
+  frameStampStyle,
   shapeBaseSchema,
   styleSchema,
 } from './board/shape-base';
@@ -215,6 +217,7 @@ export {
   connectorPath,
   connectorPoints,
   connectorRouteMidpoint,
+  routeLength,
 } from './paint/connector-route';
 export {
   CONNECTOR_REACH,
@@ -233,6 +236,7 @@ export {
   shapeBounds,
 } from './paint/figures';
 export {
+  GROUP_ALPHA,
   GROUP_LABEL_STRIP,
   GROUP_PAD,
   GROUP_TOP_PAD,
@@ -250,6 +254,8 @@ export {
 } from './paint/paint';
 export {
   CANVAS_ENTRY,
+  contrastForeground,
+  FILL_ALPHA,
   FILL_STYLES,
   type FillStyle,
   FOREGROUND,

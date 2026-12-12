@@ -78,6 +78,10 @@ const board = (shapes: readonly Shape[] = []): Board =>
 const mapped = (source: string): readonly Shape[] =>
   mapSource(source, frame(), style, board().shapes).shapes;
 
+/** The shapes a sequence source stamps under the fake measurer. */
+const mappedMeasured = (source: string): readonly Shape[] =>
+  mapSource(source, frame(), style, board().shapes, { measure: fake }).shapes;
+
 /** The connector a sequence source stamps at `index` among its connectors. */
 const connectorAt = (
   shapes: readonly Shape[],
@@ -92,6 +96,44 @@ const connectorAt = (
   }
 
   return connector;
+};
+
+/** The participant a sequence source stamps under `text`. */
+const participantByText = (shapes: readonly Shape[], text: string): Shape => {
+  const participant = shapes.find((shape) => shape.text === text);
+  if (participant === undefined) {
+    throw new Error(`the source produced no participant ${text}`);
+  }
+
+  return participant;
+};
+
+/** The first and last points a path `d` names, as board coordinates. */
+const pathEnds = (d: string): { x: number; y: number }[] => {
+  const values = (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+  const points = values
+    .filter((_value, index) => index % 2 === 0)
+    .map((x, index) => ({
+      x,
+      y: values[index * 2 + 1] ?? 0,
+    }));
+
+  return [points[0] ?? { x: 0, y: 0 }, points.at(-1) ?? { x: 0, y: 0 }];
+};
+
+/** The paint node for `id`, wherever it nests — frame members sit under their frame. */
+const findPaint = (paint: Paint, id: string): Paint | undefined => {
+  if (paint.shapeId === id) {
+    return paint;
+  }
+  for (const child of paint.children) {
+    const found = findPaint(child, id);
+    if (found !== undefined) {
+      return found;
+    }
+  }
+
+  return undefined;
 };
 
 /** Every run of text a paint tree draws, in paint order. */
@@ -145,12 +187,9 @@ describe('mapping a sequence source onto a frame', () => {
     ]);
   });
 
-  it('hangs a dashed straight lifeline from each participant bottom centre to a free tail', () => {
+  it('hangs a dashed straight lifeline from each participant bottom centre to a bound offset tail', () => {
     const shapes = mapped('sequence\nAlice -> Bob: hello');
-    const alice = shapes.find((shape) => shape.text === 'Alice');
-    if (alice === undefined) {
-      throw new Error('the source produced no participant Alice');
-    }
+    const alice = participantByText(shapes, 'Alice');
     const lifeline = connectorAt(shapes, 0);
     const resolved = resolveConnector(lifeline, [frame(), ...shapes]);
 
@@ -159,24 +198,52 @@ describe('mapping a sequence source onto a frame', () => {
       kind: 'bound',
       shapeId: alice.id,
     });
-    expect(lifeline.to).toEqual({ kind: 'free', x: 204, y: 292 });
+    expect(lifeline.to).toEqual({
+      anchor: {
+        edge: 'bottom',
+        fraction: 0.5,
+        offset: { x: 0, y: 80 },
+      },
+      kind: 'bound',
+      shapeId: alice.id,
+    });
     expect(lifeline).toMatchObject({
       end: 'none',
       route: 'straight',
       start: 'none',
       style: { dash: 'dashed' },
     });
-    expect(resolved.from.point).toEqual({ x: 204, y: 212 });
+    expect(resolved.from.point).toEqual({ x: 204, y: 208 });
     expect(resolved.from.shape?.id).toBe(alice.id);
+    expect(resolved.to.point).toEqual({ x: 204, y: 288 });
+    expect(resolved.to.shape?.id).toBe(alice.id);
   });
 
-  it('draws each message as a free-to-free connector on its own row', () => {
+  it('draws each message bound to its participants, offset down to its own row', () => {
     const shapes = mapped('sequence\nAlice -> Bob: one\nBob -> Alice: two');
+    const alice = participantByText(shapes, 'Alice');
+    const bob = participantByText(shapes, 'Bob');
     const first = connectorAt(shapes, 2);
     const second = connectorAt(shapes, 3);
 
-    expect(first.from).toEqual({ kind: 'free', x: 204, y: 244 });
-    expect(first.to).toEqual({ kind: 'free', x: 404, y: 244 });
+    expect(first.from).toEqual({
+      anchor: {
+        edge: 'bottom',
+        fraction: 0.5,
+        offset: { x: 0, y: 32 },
+      },
+      kind: 'bound',
+      shapeId: alice.id,
+    });
+    expect(first.to).toEqual({
+      anchor: {
+        edge: 'bottom',
+        fraction: 0.5,
+        offset: { x: 0, y: 32 },
+      },
+      kind: 'bound',
+      shapeId: bob.id,
+    });
     expect(first).toMatchObject({
       end: 'open-chevron',
       route: 'straight',
@@ -184,8 +251,24 @@ describe('mapping a sequence source onto a frame', () => {
       style: { dash: 'solid' },
       text: 'one',
     });
-    expect(second.from).toEqual({ kind: 'free', x: 404, y: 308 });
-    expect(second.to).toEqual({ kind: 'free', x: 204, y: 308 });
+    expect(second.from).toEqual({
+      anchor: {
+        edge: 'bottom',
+        fraction: 0.5,
+        offset: { x: 0, y: 96 },
+      },
+      kind: 'bound',
+      shapeId: bob.id,
+    });
+    expect(second.to).toEqual({
+      anchor: {
+        edge: 'bottom',
+        fraction: 0.5,
+        offset: { x: 0, y: 96 },
+      },
+      kind: 'bound',
+      shapeId: alice.id,
+    });
     expect(second.text).toBe('two');
   });
 
@@ -210,6 +293,8 @@ describe('mapping a sequence source onto a frame', () => {
 
   it('draws a reverse message from the lifeline it actually leaves', () => {
     const shapes = mapped('sequence\nAlice <- Bob: ping');
+    const alice = participantByText(shapes, 'Alice');
+    const bob = participantByText(shapes, 'Bob');
 
     expect(connectorAt(shapes, 2)).toMatchObject({
       end: 'open-chevron',
@@ -217,11 +302,55 @@ describe('mapping a sequence source onto a frame', () => {
       text: 'ping',
     });
     expect(connectorAt(shapes, 2).from).toEqual({
-      kind: 'free',
-      x: 404,
-      y: 244,
+      anchor: {
+        edge: 'bottom',
+        fraction: 0.5,
+        offset: { x: 0, y: 32 },
+      },
+      kind: 'bound',
+      shapeId: bob.id,
     });
-    expect(connectorAt(shapes, 2).to).toEqual({ kind: 'free', x: 204, y: 244 });
+    expect(connectorAt(shapes, 2).to).toEqual({
+      anchor: {
+        edge: 'bottom',
+        fraction: 0.5,
+        offset: { x: 0, y: 32 },
+      },
+      kind: 'bound',
+      shapeId: alice.id,
+    });
+  });
+
+  it('repaints the lifeline tail and message ends at a participant’s new centre when it moves', () => {
+    const shapes = mapped('sequence\nAlice -> Bob: hello');
+    const alice = participantByText(shapes, 'Alice');
+    const lifeline = connectorAt(shapes, 0);
+    const message = connectorAt(shapes, 2);
+    const lineOf = (paint: Paint, id: string): string =>
+      findPaint(paint, id)?.paths[0]?.d ?? '';
+
+    const before = paintBoard(board(shapes), { measure: fake, theme: 'light' });
+    const moved = shapes.map((shape) =>
+      shape.id === alice.id ? { ...shape, x: shape.x + 200 } : shape
+    );
+    const after = paintBoard(board(moved), { measure: fake, theme: 'light' });
+
+    expect(pathEnds(lineOf(before, lifeline.id))).toEqual([
+      { x: 204, y: 208 },
+      { x: 204, y: 288 },
+    ]);
+    expect(pathEnds(lineOf(after, lifeline.id))).toEqual([
+      { x: 404, y: 208 },
+      { x: 404, y: 288 },
+    ]);
+    expect(pathEnds(lineOf(before, message.id))).toEqual([
+      { x: 204, y: 240 },
+      { x: 484, y: 240 },
+    ]);
+    expect(pathEnds(lineOf(after, message.id))).toEqual([
+      { x: 404, y: 240 },
+      { x: 484, y: 240 },
+    ]);
   });
 
   it('paints the default sequence title, and an authored one in its place', () => {
@@ -238,8 +367,10 @@ describe('mapping a sequence source onto a frame', () => {
 
     expect(authored.at(-1)).toMatchObject({
       kind: 'text',
+      opacity: 0.55,
       parentId: 'frame-1',
       text: 'Checkout',
+      textStyle: { align: 'left', size: 12, valign: 'top' },
     });
     expect(paintedWords(paintedAuthored)).toEqual(
       expect.arrayContaining(['Alice', 'Bob', 'pay', 'Checkout'])
@@ -247,6 +378,132 @@ describe('mapping a sequence source onto a frame', () => {
     expect(paintedWords(paintedPlain)).toEqual(
       expect.arrayContaining(['Alice', 'Bob', 'pay', 'Sequence diagram'])
     );
+  });
+
+  it('sizes participants to their measured labels, clamped, else the default', () => {
+    // The fake measurer counts each character at half of 16, so a short
+    // label measures under the 80 floor and a long one over the 240 cap.
+    const measured = mappedMeasured(`sequence\nAl -> ${'B'.repeat(40)}: hello`);
+    const participants = measured.filter((shape) => shape.kind === 'rectangle');
+
+    expect(participants.map((shape) => shape.w)).toEqual([80, 240]);
+    expect(participants.map((shape) => shape.h)).toEqual([44, 44]);
+    expect(participants[1]?.x).toBe((participants[0]?.x ?? 0) + 80 + 120);
+
+    const plain = mapped('sequence\nAl -> Bob: hello');
+    const unmeasured = plain.filter((shape) => shape.kind === 'rectangle');
+
+    expect(unmeasured.map((shape) => shape.w)).toEqual([160, 160]);
+    expect(unmeasured.map((shape) => shape.h)).toEqual([44, 44]);
+  });
+
+  it('stamps an activation as a sharp pastel bar in its actor colour, with no text', () => {
+    const shapes = mapped(
+      'sequence\nAlice -> Bob: hello\nactivate Bob\nBob -> Alice: reply\ndeactivate Bob\nAlice -> Bob: done'
+    );
+    const bars = shapes.filter(
+      (shape) => shape.kind === 'rectangle' && shape.w === 12
+    );
+
+    expect(bars).toHaveLength(1);
+    expect(bars[0]).toMatchObject({
+      h: 32,
+      kind: 'rectangle',
+      parentId: 'frame-1',
+      style: { corner: 'sharp', fill: 'green', fillStyle: 'pastel' },
+      w: 12,
+      x: 478,
+      y: 304,
+    });
+    expect(bars[0]).not.toHaveProperty('text');
+    // Paint order: participants, lifelines, then the bar.
+    expect(shapes.map((shape) => shape.kind)).toEqual([
+      'rectangle',
+      'rectangle',
+      'connector',
+      'connector',
+      'rectangle',
+      'connector',
+      'connector',
+      'connector',
+      'text',
+    ]);
+  });
+
+  it('stamps a note as an auto-fit sticky in the note style, on its own row', () => {
+    const shapes = mapped(
+      'sequence\nAlice -> Bob: hello\nnote right of Bob: check this\nBob -> Alice: reply'
+    );
+    const note = shapes.find((shape) => shape.kind === 'sticky');
+
+    expect(note).toMatchObject({
+      fit: 'auto',
+      h: 56,
+      kind: 'sticky',
+      parentId: 'frame-1',
+      style: { corner: 'sharp', fill: 'yellow', fillStyle: 'bold' },
+      text: 'check this',
+      w: 160,
+      x: 496,
+      y: 304,
+    });
+    const painted = paintBoard(board(shapes), {
+      measure: fake,
+      theme: 'light',
+    });
+    expect(paintedWords(painted)).toContain('check this');
+  });
+
+  it('draws a self-message as a staircase loop back to the same lifeline', () => {
+    const shapes = mapped(
+      'sequence\nAlice -> Alice: self call\nAlice -> Bob: hello'
+    );
+    const self = connectorAt(shapes, 2);
+    const alice = participantByText(shapes, 'Alice');
+
+    expect(self).toMatchObject({
+      end: 'open-chevron',
+      route: 'staircase',
+      start: 'none',
+      style: { dash: 'solid' },
+      text: 'self call',
+    });
+    expect(self.from).toEqual({
+      anchor: {
+        edge: 'bottom',
+        fraction: 0.5,
+        offset: { x: 0, y: 32 },
+      },
+      kind: 'bound',
+      shapeId: alice.id,
+    });
+    expect(self.to).toEqual({
+      anchor: {
+        edge: 'bottom',
+        fraction: 0.5,
+        offset: { x: 0, y: 60 },
+      },
+      kind: 'bound',
+      shapeId: alice.id,
+    });
+
+    const painted = paintBoard(board(shapes), {
+      measure: fake,
+      theme: 'light',
+    });
+    expect(findPaint(painted, self.id)?.paths[0]?.d).toBe(
+      'M 204 240 L 252 240 L 252 268 L 204 268'
+    );
+  });
+
+  it('dashes a dashed self-message', () => {
+    const shapes = mapped('sequence\nAlice --> Alice: later');
+
+    expect(connectorAt(shapes, 1)).toMatchObject({
+      route: 'staircase',
+      style: { dash: 'dashed' },
+      text: 'later',
+    });
   });
 
   it('stamps nothing for a sequence header with no participants', () => {

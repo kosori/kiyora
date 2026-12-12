@@ -89,6 +89,26 @@ describe('painting a device frame', () => {
     });
   }
 
+  it('rounds a plain frame at 12 when its corner asks, keeping the sharp clip', () => {
+    const rounded = {
+      style: {
+        corner: 'rounded',
+        dash: 'solid',
+        fill: 'blue',
+        fillStyle: 'pastel',
+        stroke: 'ink',
+        strokeWidth: 2,
+      },
+    };
+    const svg = projectBoard(board([frame(rounded)]), light);
+    const paint = paintBoard(board([frame(rounded)]), light);
+
+    expect(svg).toBe(golden('frame-plain-rounded.svg'));
+    expect(paint.children[0]?.paths[0]?.d.startsWith('M 12 0')).toBe(true);
+    expect(paint.children[0]?.paths[0]?.d).toContain('C');
+    expect(paint.children[0]?.clip).toBe('M 0 0 L 300 0 L 300 200 L 0 200 Z');
+  });
+
   it('keeps the authored box as the clip, so the chrome never shrinks the content', () => {
     const paint = paintBoard(
       board([frame({ variant: 'phone' }), member({ h: 60, w: 100 })]),

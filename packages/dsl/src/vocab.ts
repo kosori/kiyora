@@ -385,6 +385,22 @@ export const CROWS: Record<
 	'|o--||': { from: 'zero-or-one', to: 'one' },
 	'|o--o{': { from: 'zero-or-one', to: 'many' },
 	'|o--o|': { from: 'zero-or-one', to: 'zero-or-one' },
+	'}|..|{': { from: 'one-or-many', to: 'one-or-many', identifying: false },
+	'}|..||': { from: 'one-or-many', to: 'one', identifying: false },
+	'}|..o{': { from: 'one-or-many', to: 'many', identifying: false },
+	'}|..o|': { from: 'one-or-many', to: 'zero-or-one', identifying: false },
+	'}o..|{': { from: 'many', to: 'one-or-many', identifying: false },
+	'}o..||': { from: 'many', to: 'one', identifying: false },
+	'}o..o{': { from: 'many', to: 'many', identifying: false },
+	'}o..o|': { from: 'many', to: 'zero-or-one', identifying: false },
+	'||..|{': { from: 'one', to: 'one-or-many', identifying: false },
+	'||..||': { from: 'one', to: 'one', identifying: false },
+	'||..o{': { from: 'one', to: 'many', identifying: false },
+	'||..o|': { from: 'one', to: 'zero-or-one', identifying: false },
+	'|o..|{': { from: 'zero-or-one', to: 'one-or-many', identifying: false },
+	'|o..||': { from: 'zero-or-one', to: 'one', identifying: false },
+	'|o..o{': { from: 'zero-or-one', to: 'many', identifying: false },
+	'|o..o|': { from: 'zero-or-one', to: 'zero-or-one', identifying: false },
 };
 
 export const UML_RELATIONS: Record<string, { kind: string; swap?: boolean }> = {

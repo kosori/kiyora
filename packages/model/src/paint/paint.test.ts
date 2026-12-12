@@ -107,6 +107,29 @@ describe('painting a board', () => {
     expect(onDark.children[0]?.paths[0]?.fill).toBe('#8ce99a');
   });
 
+  it('paints a bold figure label in whichever ink contrasts its fill', () => {
+    const labelFillOf = (fill: string): string | undefined =>
+      paintBoard(
+        board([
+          shape({
+            style: {
+              corner: 'sharp',
+              dash: 'solid',
+              fill,
+              fillStyle: 'bold',
+              stroke: fill,
+              strokeWidth: 2,
+            },
+            text: 'Words',
+          }),
+        ]),
+        { measure, theme: 'light' }
+      ).children[0]?.text?.[0]?.fill;
+
+    expect(labelFillOf('blue')).toBe('#ffffff');
+    expect(labelFillOf('yellow')).toBe('#1e1e1e');
+  });
+
   it('breaks a dashed or dotted stroke into its pattern, and leaves a solid one unbroken', () => {
     const dashed = paintBoard(
       board([shape({ style: { ...shape().style, dash: 'dashed' } })]),
@@ -218,7 +241,7 @@ describe('painting a group', () => {
     expect(inner?.children.map((child) => child.shapeId)).toEqual(['member-1']);
   });
 
-  it('paints a labelled group container at pastel alpha, its label once in the strip', () => {
+  it('paints a labelled group container at group alpha, its label once in the strip', () => {
     const paint = paintBoard(
       board([
         group({ id: 'group-1', text: 'Web' }),
@@ -231,14 +254,21 @@ describe('painting a group', () => {
       line.runs.map((run) => run.text)
     );
 
+    // The padded box starts at y -10; the container rect begins below the
+    // 24-high label strip at y 14, while the label itself stays put above it.
     expect(container?.paths[0]).toEqual({
-      d: 'M 4 -10 L 136 -10 L 136 106 L 4 106 Z',
-      fill: 'rgba(47, 158, 68, 0.2)',
+      d: 'M 4 14 L 136 14 L 136 106 L 4 106 Z',
+      fill: 'rgba(47, 158, 68, 0.1)',
       stroke: '#1e1e1e',
       strokeWidth: 2,
     });
     expect(words).toEqual(['Web']);
-    expect(container?.text?.[0]).toMatchObject({ align: 'left', size: 12 });
+    expect(container?.text?.[0]).toMatchObject({
+      align: 'left',
+      size: 12,
+      x: 12,
+      y: 0,
+    });
     expect(container?.children[0]?.paths[0]?.d).toBe(
       'M 20 30 L 120 30 L 120 90 L 20 90 Z'
     );

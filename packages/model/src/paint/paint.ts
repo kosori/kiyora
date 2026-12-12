@@ -3,7 +3,6 @@ import type {
   Board,
   ConnectorShape,
   FigureShape,
-  FrameShape,
   IconShape,
   Shape,
   StickyShape,
@@ -12,30 +11,25 @@ import { formatNumber } from '../format';
 import { ICON_VIEWBOX, type IconSet } from '../icons/icon-set';
 import { type PaintText, textOf } from '../text/layout';
 import type { Measurer } from '../text/wrap';
-import {
-  boxPath,
-  DASH_PATTERN,
-  fillOf,
-  paintBox,
-  strokeOf,
-  styledPath,
-} from './box';
+import { boxPath, DASH_PATTERN, fillOf, paintBox, strokeOf } from './box';
 import { paintChart } from './chart';
-import { connectorInk, connectorLabel } from './connectors';
+import { type ConnectorInk, connectorInk, connectorLabel } from './connectors';
 import { shapesInView } from './cull';
 import { FIGURE_GEOMETRY } from './figure-geometry';
-import { type Bounds, rectanglePath } from './figures';
-import {
-  FRAME_CHROME,
-  type FrameChromePath,
-  type FrameChromeRole,
-} from './frame-geometry';
+import type { Bounds } from './figures';
+import { paintFrame } from './frames';
 import { isLabelledGroup } from './group-box';
 import { paintGroupContainer } from './group-container';
 import { paintIconBadge } from './icon-badge';
 import { type PaintImage, paintImage } from './image';
 import { highlightersFirst, paintInk } from './ink';
-import { CANVAS_ENTRY, FOREGROUND, paintColour, type Theme } from './palette';
+import {
+  CANVAS_ENTRY,
+  contrastForeground,
+  FOREGROUND,
+  paintColour,
+  type Theme,
+} from './palette';
 import { paintTable } from './table';
 
 /** One path a renderer draws, in board coordinates. */
@@ -135,77 +129,6 @@ const paintSticky = (shape: StickyShape, context: PaintContext): Paint => ({
 });
 
 /**
- * How the foreground inks each piece of device chrome: a bar is a tinted band,
- * a detail is a stroke, and a dot is a small solid. The body is absent because
- * it wears the frame's own fill and stroke, which keeps the shape a person
- * styled. Alpha scales with the shape's opacity, like every other paint.
- */
-const CHROME_INK: Record<
-  Exclude<FrameChromeRole, 'body'>,
-  { fill?: number; stroke?: number; strokeWidth: number }
-> = {
-  bar: { fill: 0.08, stroke: 0.2, strokeWidth: 1 },
-  dot: { fill: 0.45, strokeWidth: 0 },
-  line: { stroke: 0.35, strokeWidth: 2 },
-};
-
-/** One piece of chrome, in the role's ink rather than the frame's fill. */
-const chromePath = (
-  chrome: FrameChromePath,
-  shape: FrameShape,
-  context: PaintContext
-): PaintPath => {
-  if (chrome.role === 'body') {
-    return styledPath(chrome.d, shape, context);
-  }
-  const ink = CHROME_INK[chrome.role];
-
-  return {
-    d: chrome.d,
-    ...(ink.fill === undefined
-      ? {}
-      : {
-          fill: paintColour(
-            FOREGROUND,
-            context.theme,
-            ink.fill * shape.opacity
-          ),
-        }),
-    ...(ink.stroke === undefined
-      ? {}
-      : {
-          stroke: paintColour(
-            FOREGROUND,
-            context.theme,
-            ink.stroke * shape.opacity
-          ),
-        }),
-    ...(ink.strokeWidth === 0 ? {} : { strokeWidth: ink.strokeWidth }),
-  };
-};
-
-/**
- * Paints one frame: the box its author drew, or — for a device variant — that
- * box with the variant's chrome inside it, and, when it clips, the authored box
- * as the region its members are held inside. The chrome is painted before the
- * members, and never shrinks the clip, so a member keeps every inch its author
- * gave it and is drawn over the chrome rather than under it or outside it.
- */
-const paintFrame = (shape: FrameShape, context: PaintContext): Paint => {
-  const chrome =
-    shape.w > 0 && shape.h > 0 ? FRAME_CHROME[shape.variant](shape) : [];
-
-  return {
-    children: [],
-    clip: shape.clip ? rectanglePath(shape) : undefined,
-    paths:
-      chrome.length === 0
-        ? paintBox(shape, context)
-        : chrome.map((piece) => chromePath(piece, shape, context)),
-  };
-};
-
-/**
  * Paints one group on its own: nothing. Its ink belongs to its members, and
  * they paint through the nesting the walker builds; a labelled group paints
  * its container through `paintBoard`, which alone knows the board the
@@ -215,10 +138,9 @@ const paintFrame = (shape: FrameShape, context: PaintContext): Paint => {
 const paintGroup = (): Paint => ({ children: [], paths: [] });
 
 /**
- * Paints one connector: the line and a head at each end that asks for one, in
- * the stroke's own colour and dash, plus its label. The path comes from the
- * board the connector is painted with, so a bound end follows its shape with no
- * repair pass and the artifact sees exactly what the canvas draws.
+ * Paints one connector: the line, its label's chip, then its heads, in the
+ * stroke's own colour and dash, plus its label. The path comes from the board
+ * it is painted with, so a bound end follows its shape with no repair pass.
  */
 const paintConnector = (
   shape: ConnectorShape,
@@ -227,27 +149,35 @@ const paintConnector = (
 ): Paint => {
   const stroke = strokeOf(shape.style, context.theme, shape.opacity);
   const dash = DASH_PATTERN[shape.style.dash];
-  const paths: PaintPath[] = connectorInk(shape, shapes).map((part) => ({
+  const paintInk = (part: ConnectorInk): PaintPath => ({
     d: part.d,
     ...(part.head === true || dash === undefined ? {} : { dash }),
     fill: part.filled === true ? stroke : 'none',
     stroke,
     strokeWidth: shape.style.strokeWidth,
-  }));
+  });
+  const ink = connectorInk(shape, shapes);
   const label = connectorLabel(
     shape,
     shapes,
     paintColour(FOREGROUND, context.theme, shape.opacity),
     context.measure
   );
-
-  if (label.chip !== undefined) {
-    paths.push({
-      d: label.chip,
-      fill: CANVAS_ENTRY[context.theme],
-      stroke: 'none',
-    });
-  }
+  const chip: PaintPath[] =
+    label.chip === undefined
+      ? []
+      : [
+          {
+            d: label.chip,
+            fill: CANVAS_ENTRY[context.theme],
+            stroke: 'none',
+          },
+        ];
+  const paths: PaintPath[] = [
+    ...ink.filter((part) => part.head !== true).map(paintInk),
+    ...chip,
+    ...ink.filter((part) => part.head === true).map(paintInk),
+  ];
 
   return {
     children: [],
@@ -296,7 +226,10 @@ const paintIcon = (shape: IconShape, context: PaintContext): Paint => {
 
 /**
  * The label a shape carries, in the foreground ink so its glyphs are never the
- * `none` that once made a Text tool invisible.
+ * `none` that once made a Text tool invisible. A figure or sticky wearing a
+ * bold fill instead takes whichever of that ink or the paper contrasts its
+ * painted fill more, so a saturated box carries pale words and a pale one
+ * carries the ink, as a table header already did.
  */
 const labelOf = (shape: Shape, context: PaintContext): PaintText[] => {
   if (shape.text === undefined || shape.text === '') {
@@ -305,11 +238,16 @@ const labelOf = (shape: Shape, context: PaintContext): PaintText[] => {
   if (context.measure === undefined) {
     throw new Error('painting text needs a measurer on the context');
   }
-  return textOf(
-    shape,
-    context.measure,
-    paintColour(FOREGROUND, context.theme, shape.opacity)
-  );
+  const ink =
+    shape.style.fillStyle === 'bold' &&
+    (shape.kind === 'sticky' || shape.kind in FIGURE_GEOMETRY)
+      ? contrastForeground(
+          paintColour(shape.style.fill, context.theme, shape.opacity),
+          context.theme
+        )
+      : paintColour(FOREGROUND, context.theme, shape.opacity);
+
+  return textOf(shape, context.measure, ink);
 };
 
 /**

@@ -1,5 +1,6 @@
 import { openStarterBoard } from '../fixtures/library';
 import { expect, type Page, test } from '../fixtures/offline';
+import { roundedRectPath } from './paths';
 
 /** Wait for the surface to say it can act, so paint is on screen before a gesture. */
 const open = async (page: Page): Promise<void> => {
@@ -21,6 +22,38 @@ const board = (page: Page) => page.getByTestId('board');
 /** A shape's clean geometry, keyed by the id the store minted for it. */
 const clean = (page: Page, id: string) =>
   board(page).locator(`path[data-shape="${id}"]`);
+
+/** Every coordinate pair a painted `d` names, in order. */
+const pointsOf = async (page: Page, id: string) => {
+  const d = await clean(page, id).first().getAttribute('d');
+  if (d === null) {
+    throw new Error(`the shape ${id} painted no path`);
+  }
+  const numbers = d.match(/-?\d+(?:\.\d+)?/g) ?? [];
+  const points: { x: number; y: number }[] = [];
+
+  for (let index = 0; index + 1 < numbers.length; index += 2) {
+    points.push({ x: Number(numbers[index]), y: Number(numbers[index + 1]) });
+  }
+
+  return points;
+};
+
+/** The box a painted path spans, and the centre its lifeline hangs from. */
+const bboxOf = async (page: Page, id: string) => {
+  const points = await pointsOf(page, id);
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+
+  return {
+    bottom: Math.max(...ys),
+    cx: (left + Math.max(...xs)) / 2,
+    h: Math.max(...ys) - top,
+    w: Math.max(...xs) - left,
+  };
+};
 
 const frame = { h: 300, w: 400, x: 100, y: 100 };
 
@@ -106,7 +139,7 @@ test('a source applies to the selected frame as one undo, and survives a reload'
   await expect(clean(page, 'rectangle-1')).toBeHidden();
   await expect(clean(page, 'frame-1')).toHaveAttribute(
     'd',
-    'M 100 100 L 500 100 L 500 400 L 100 400 Z'
+    roundedRectPath(100, 100, 400, 300)
   );
 
   await page.getByTestId('redo').click();
@@ -180,7 +213,7 @@ test('an unreadable source leaves the board intact and keeps its text', async ({
   await expect(clean(page, 'rectangle-1')).toBeHidden();
   await expect(clean(page, 'frame-1')).toHaveAttribute(
     'd',
-    'M 100 100 L 500 100 L 500 400 L 100 400 Z'
+    roundedRectPath(100, 100, 400, 300)
   );
   await expect(source(page)).toHaveValue('->');
 });
@@ -456,7 +489,7 @@ test('the frame grows to hold the diagram and never shrinks', async ({
 
   await expect(clean(page, 'frame-1')).toHaveAttribute(
     'd',
-    'M 100 100 L 308 100 L 308 288 L 100 288 Z'
+    roundedRectPath(100, 100, 208, 188)
   );
 
   await source(page).fill('');
@@ -471,7 +504,7 @@ test('the frame grows to hold the diagram and never shrinks', async ({
   await expect(clean(page, 'rectangle-1')).toBeHidden();
   await expect(clean(page, 'frame-1')).toHaveAttribute(
     'd',
-    'M 100 100 L 308 100 L 308 288 L 100 288 Z'
+    roundedRectPath(100, 100, 208, 188)
   );
   await expect(source(page)).toHaveValue('');
   await expect(page.getByTestId('code-apply')).toBeDisabled();
@@ -490,28 +523,35 @@ test('a sequence source paints participants lifelines and messages', async ({
   await source(page).fill('sequence\nAlice -> Bob: hello\nBob -> Alice: reply');
   await source(page).press('Control+Enter');
 
-  await expect(clean(page, 'rectangle-1')).toHaveAttribute(
-    'd',
-    'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 200 C 284 206.627 278.627 212 272 212 L 136 212 C 129.373 212 124 206.627 124 200 L 124 176 C 124 169.373 129.373 164 136 164'
-  );
-  await expect(clean(page, 'rectangle-2')).toHaveAttribute(
-    'd',
-    'M 336 164 L 472 164 C 478.627 164 484 169.373 484 176 L 484 200 C 484 206.627 478.627 212 472 212 L 336 212 C 329.373 212 324 206.627 324 200 L 324 176 C 324 169.373 329.373 164 336 164'
-  );
-  // Alice's lifeline hangs from her bottom centre to below the last message.
-  await expect(clean(page, 'connector-1')).toHaveAttribute(
-    'd',
-    'M 204 212 L 204 356'
-  );
-  await expect(clean(page, 'connector-2')).toHaveAttribute(
-    'd',
-    'M 404 212 L 404 356'
-  );
-  // The first message run crosses from Alice's lifeline to Bob's on its row.
-  await expect(clean(page, 'connector-3').first()).toHaveAttribute(
-    'd',
-    'M 204 244 L 404 244'
-  );
+  // Participants shrink to their measured labels, so their widths follow the
+  // real font; assert the boxes and centres the paint spans instead of bytes.
+  await expect(clean(page, 'rectangle-1')).toBeVisible();
+  await expect(clean(page, 'rectangle-2')).toBeVisible();
+  const alice = await bboxOf(page, 'rectangle-1');
+  const bob = await bboxOf(page, 'rectangle-2');
+
+  expect(alice.h).toBe(44);
+  expect(bob.h).toBe(44);
+  expect(alice.w).toBeLessThan(160);
+  expect(bob.w).toBeLessThan(160);
+
+  // Each lifeline hangs from its participant's bottom centre to below the
+  // last message, and the first message crosses between the two centres.
+  const aliceLifeline = await pointsOf(page, 'connector-1');
+  const bobLifeline = await pointsOf(page, 'connector-2');
+  const firstMessage = await pointsOf(page, 'connector-3');
+
+  expect(aliceLifeline[0]?.x).toBeCloseTo(alice.cx, 2);
+  expect(aliceLifeline[0]?.y).toBe(alice.bottom);
+  expect(aliceLifeline.at(-1)?.x).toBeCloseTo(alice.cx, 2);
+  expect(aliceLifeline.at(-1)?.y).toBeGreaterThan(alice.bottom);
+  expect(bobLifeline[0]?.x).toBeCloseTo(bob.cx, 2);
+  expect(bobLifeline[0]?.y).toBe(bob.bottom);
+  expect(bobLifeline.at(-1)?.x).toBeCloseTo(bob.cx, 2);
+  expect(firstMessage[0]?.x).toBeCloseTo(alice.cx, 2);
+  expect(firstMessage.at(-1)?.x).toBeCloseTo(bob.cx, 2);
+  expect(firstMessage[0]?.y).toBe(firstMessage.at(-1)?.y);
+  expect(firstMessage[0]?.y).toBeGreaterThan(bob.bottom);
   await expect
     .poll(() => board(page).textContent())
     .toContain('Sequence diagram');

@@ -141,8 +141,6 @@ describe('diagnosing a source', () => {
     const diagnostics = diagnoseSource(source);
 
     expect(diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
-      "activate isn't drawn yet",
-      "note isn't drawn yet",
       "loop isn't drawn yet",
       "end isn't drawn yet",
     ]);
@@ -154,9 +152,22 @@ describe('diagnosing a source', () => {
       )
     ).toBe(true);
     expect(diagnostics.map((diagnostic) => diagnostic.span.start.line)).toEqual(
-      [2, 3, 4, 6]
+      [4, 6]
     );
     expect(stamps(source)).toBe(true);
+  });
+
+  it('leaves matched activations and notes clean, and still warns on boxes', () => {
+    const drawn =
+      'sequence\nAlice -> Bob: hello\nactivate Bob\nnote right of Bob: hi\nBob -> Alice: reply\ndeactivate Bob\nBob -> Bob: self';
+
+    expect(diagnoseSource(drawn)).toEqual([]);
+    expect(messagesOf('sequence\nbox Group\nAlice -> Bob')).toContain(
+      "box isn't drawn yet"
+    );
+    expect(messagesOf('sequence\nautonumber\nAlice -> Bob')).toContain(
+      "autonumber isn't drawn yet"
+    );
   });
 
   it('leaves a class source under an authored title clean', () => {
@@ -195,14 +206,23 @@ describe('diagnosing a source', () => {
     expect(stamps('flowchart\nA -> B')).toBe(true);
   });
 
+  it('converts a Mermaid classDiagram and erDiagram instead of refusing them', () => {
+    expect(diagnoseSource('classDiagram\nclass Users')).toEqual([]);
+    expect(diagnoseSource('erDiagram\nCUSTOMER {\n  string name\n}')).toEqual(
+      []
+    );
+    expect(stamps('classDiagram\nclass Users')).toBe(true);
+    expect(stamps('erDiagram\nCUSTOMER {\n  string name\n}')).toBe(true);
+  });
+
   it('still refuses the Mermaid headers the converter does not cover', () => {
-    const diagnostics = diagnoseSource('classDiagram\nclass Users');
+    const diagnostics = diagnoseSource('stateDiagram\nstate Users');
 
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]?.message).toBe(
-      "Mermaid classDiagram diagrams aren't supported yet"
+      "Mermaid stateDiagram diagrams aren't supported yet"
     );
-    expect(stamps('classDiagram\nclass Users')).toBe(false);
+    expect(stamps('stateDiagram\nstate Users')).toBe(false);
   });
 
   it('sorts diagnostics by span, parser and synthesized together', () => {

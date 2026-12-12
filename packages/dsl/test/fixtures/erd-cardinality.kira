@@ -1,0 +1,11 @@
+erd
+class Users {
+  id int pk
+  name string
+}
+class Posts {
+  id int pk
+  user_id int fk
+}
+Users 1:N Posts: writes
+Users N:1 Posts

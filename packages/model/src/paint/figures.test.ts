@@ -48,7 +48,7 @@ describe('painting a rectangle', () => {
 
     expect(paint.paths[0]).toEqual({
       d: 'M 0 0 L 120 0 L 120 80 L 0 80 Z',
-      fill: 'rgba(25, 113, 194, 0.2)',
+      fill: 'rgba(25, 113, 194, 0.35)',
       stroke: '#1e1e1e',
       strokeWidth: 2,
     });
@@ -178,11 +178,17 @@ describe('the figure vocabulary', () => {
     }
   );
 
-  it('draws the queue rim as a stroke-only arc inside its left edge', () => {
+  it('draws the queue as a horizontal cylinder with a stroke-only rim', () => {
     const paint = paintShape(figure('queue'), { theme: 'light' });
 
+    expect(paint.paths[0]).toEqual({
+      d: 'M 19.2 0 L 100.8 0 C 111.404 0 120 17.909 120 40 C 120 62.091 111.404 80 100.8 80 L 19.2 80 C 8.596 80 0 62.091 0 40 C 0 17.909 8.596 0 19.2 0 Z',
+      fill: '#1971c2',
+      stroke: '#1e1e1e',
+      strokeWidth: 2,
+    });
     expect(paint.paths[1]).toEqual({
-      d: 'M 60 0 C 38.4 0 36 17.6 36 40 C 36 62.4 38.4 80 60 80',
+      d: 'M 19.2 0 C 29.804 0 38.4 17.909 38.4 40 C 38.4 62.091 29.804 80 19.2 80',
       fill: 'none',
       stroke: '#1e1e1e',
       strokeWidth: 2,

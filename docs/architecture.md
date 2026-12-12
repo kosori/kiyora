@@ -64,7 +64,7 @@ dsl  ←  model  ←  editor  ←  apps/web
 
 ```ts
 type Board = {
-  schemaVersion: 4                                   // migrations bump this
+  schemaVersion: 5                                   // migrations bump this
   id: string
   title: string
   createdAt: number

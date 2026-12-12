@@ -1,5 +1,6 @@
 import { openStarterBoard, readStoredBoard } from '../fixtures/library';
 import { expect, type Page, test } from '../fixtures/offline';
+import { roundedRectPath } from './paths';
 
 /** Wait for the surface to say it can act, so paint is on screen before a gesture. */
 const open = async (page: Page): Promise<void> => {
@@ -55,7 +56,9 @@ const drawFrame = async (
 
 /** A 16:9 template frame's painted box, painted and clipped, in board units. */
 const templateFramePath = (page: Page) =>
-  board(page).locator('path[d="M 0 0 L 1280 0 L 1280 720 L 0 720 Z"]').first();
+  board(page)
+    .locator(`path[d="${roundedRectPath(0, 0, 1280, 720, 12)}"]`)
+    .first();
 
 /** Every painted label, with the ink and baseline it carries. */
 const paintedLabels = (page: Page) =>
@@ -180,7 +183,7 @@ test('presenting fills the window, navigates by key and leaves with Escape', asy
   await expect(
     page
       .getByTestId('present-slide')
-      .locator('path[d="M 0 0 L 1280 0 L 1280 720 L 0 720 Z"]')
+      .locator(`path[d="${roundedRectPath(0, 0, 1280, 720, 12)}"]`)
       .first()
   ).toHaveAttribute('fill', 'none');
   await expect(page.getByTestId('present-counter')).toHaveText('1 / 2');

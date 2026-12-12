@@ -18,7 +18,10 @@ import {
   layoutMindmap,
   type MindMapPlacement,
   mindMapChildPath,
+  mindmapFontSize,
 } from '../layout/mindmap';
+import { DEFAULT_TEXT_STYLE } from '../text/style';
+import type { Measurer } from '../text/wrap';
 import { connectorBox } from './groups';
 import { nodeStyle } from './vocabulary';
 
@@ -26,22 +29,32 @@ import { nodeStyle } from './vocabulary';
 type Inherited = { color?: Color; fill?: Fill };
 
 /**
- * Maps a mindmap onto shapes inside its frame: an ellipse for the root, a
- * rounded rectangle per branch, and an elbow connector from each branch to
- * its parent, all parented flat to the frame. Paint order is the root and
- * branches, then the connectors joining them; the mapping dispatcher stamps
- * the title last. A branch wears its own colour and fill when it authored
- * them, else the nearest authored ancestor's, else the palette colour of its
- * top-level ancestor's place among the root's children.
+ * Maps a mindmap onto shapes inside its frame: a bold rounded rectangle for
+ * the hub, a rounded rectangle per branch, and a straight connector anchored
+ * to the sides the two shapes face each other on, all parented flat to the
+ * frame. Paint order is the root and branches, then the connectors joining
+ * them; the mapping dispatcher stamps the title last. The hub wears the
+ * centre colour bold; a first-level branch wears its colour pastel; a deeper
+ * branch wears outline unless it — or an authored ancestor above it — named a
+ * colour or fill of its own, and then that authored fill wins. A branch
+ * wears its own colour and fill when it authored them, else the nearest
+ * authored ancestor's, else the palette colour of its top-level ancestor's
+ * place among the root's children — a root that authored no colour lends the
+ * hub its default blue but no branch inherits that default. Each connector
+ * wears its top-level branch's colour as its stroke.
  */
 export const mapMindmap = (
   diagram: MindMapDiagram,
   frame: FrameShape,
   style: Style,
   existing: readonly Shape[],
-  insetTop: number = LAYOUT_INSET
+  insetTop: number = LAYOUT_INSET,
+  measure?: Measurer
 ): Shape[] => {
-  const layout = layoutMindmap(diagram, frame, insetTop);
+  const layout = layoutMindmap(diagram, frame, {
+    insetTop,
+    ...(measure === undefined ? {} : { measure }),
+  });
   const used = new Set(existing.map((shape) => shape.id));
   const placements = new Map(
     layout.nodes.map((placement) => [placement.path, placement])
@@ -56,34 +69,48 @@ export const mapMindmap = (
     inherited: Inherited,
     parentShapeId: string | undefined,
     parentPlacement: MindMapPlacement | undefined,
-    topLevelIndex: number
+    topLevelIndex: number,
+    topColor: Style['fill'] | undefined
   ): void => {
     const placement = placements.get(path);
     if (placement === undefined) {
       return;
     }
     const isRoot = parentShapeId === undefined;
+    const { depth } = placement;
     const color =
       branch.color ?? inherited.color ?? COLORS[topLevelIndex % COLORS.length];
     const authored: Inherited = {
       color: branch.color ?? inherited.color,
       fill: branch.fill ?? inherited.fill,
     };
-    const effectiveStyle = nodeStyle(style, {
+    const based = nodeStyle(style, {
       color,
       fill: authored.fill,
     });
-    const id = nextId(isRoot ? 'ellipse' : 'rectangle', used);
+    const fillStyle: Style['fillStyle'] = isRoot
+      ? 'bold'
+      : authored.fill === undefined
+        ? depth === 1
+          ? 'pastel'
+          : branch.color === undefined
+            ? 'outline'
+            : 'pastel'
+        : based.fillStyle;
+    const effectiveStyle: Style = { ...based, fillStyle };
+    const strokeColor: Style['fill'] = topColor ?? color ?? style.fill;
+    const id = nextId('rectangle', used);
     shapes.push({
       h: placement.h,
       id,
-      kind: isRoot ? 'ellipse' : 'rectangle',
+      kind: 'rectangle',
       locked: false,
       opacity: 1,
       parentId: frame.id,
       rotation: 0,
-      style: isRoot ? effectiveStyle : { ...effectiveStyle, corner: 'rounded' },
+      style: { ...effectiveStyle, corner: 'rounded' },
       text: branch.label,
+      textStyle: { ...DEFAULT_TEXT_STYLE, size: mindmapFontSize(depth) },
       w: placement.w,
       x: placement.x,
       y: placement.y,
@@ -91,9 +118,14 @@ export const mapMindmap = (
 
     if (parentShapeId !== undefined && parentPlacement !== undefined) {
       const box = connectorBox(parentPlacement, placement, frame);
+      const rightSide = placement.x >= parentPlacement.x;
       connectors.push({
         end: 'none',
-        from: { kind: 'bound', shapeId: parentShapeId },
+        from: {
+          anchor: { edge: rightSide ? 'right' : 'left', fraction: 0.5 },
+          kind: 'bound',
+          shapeId: parentShapeId,
+        },
         h: box.h,
         id: nextId('connector', used),
         kind: 'connector',
@@ -101,10 +133,14 @@ export const mapMindmap = (
         opacity: 1,
         parentId: frame.id,
         rotation: 0,
-        route: 'elbow',
+        route: 'straight',
         start: 'none',
-        style,
-        to: { kind: 'bound', shapeId: id },
+        style: { ...style, dash: 'solid', stroke: strokeColor },
+        to: {
+          anchor: { edge: rightSide ? 'left' : 'right', fraction: 0.5 },
+          kind: 'bound',
+          shapeId: id,
+        },
         w: box.w,
         x: box.x,
         y: box.y,
@@ -118,12 +154,13 @@ export const mapMindmap = (
         authored,
         id,
         placement,
-        isRoot ? index : topLevelIndex
+        isRoot ? index : topLevelIndex,
+        isRoot ? undefined : strokeColor
       );
     }
   };
 
-  stamp(diagram.root, '', {}, undefined, undefined, 0);
+  stamp(diagram.root, '', {}, undefined, undefined, 0, undefined);
 
   return [...shapes, ...connectors];
 };

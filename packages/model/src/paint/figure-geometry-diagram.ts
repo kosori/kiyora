@@ -3,12 +3,16 @@ import {
   curveTo,
   ellipse,
   type FigureGeometry,
+  KAPPA,
   lineTo,
   moveTo,
   polygon,
   solid,
   strokeOnly,
 } from './shape-path';
+
+/** The fraction of a queue's width each end cap takes: its face's radius. */
+const QUEUE_CAP = 0.16;
 
 /** The figures the diagram families contribute: BPMN, UML and the rest. */
 export const DIAGRAM_GEOMETRY = {
@@ -240,23 +244,40 @@ export const DIAGRAM_GEOMETRY = {
     strokeOnly(`${moveTo(shape, [0.88, 0])} ${lineTo(shape, [0.88, 1])}`),
   ],
 
-  queue: (shape) => [
-    solid(
-      `${[
-        moveTo(shape, [0.5, 0]),
-        lineTo(shape, [1, 0]),
-        lineTo(shape, [1, 1]),
-        lineTo(shape, [0.5, 1]),
-        curveTo(shape, [0.22, 1], [0, 0.78], [0, 0.5]),
-        curveTo(shape, [0, 0.22], [0.22, 0], [0.5, 0]),
-      ].join(' ')} Z`
-    ),
-    strokeOnly(
-      [
-        moveTo(shape, [0.5, 0]),
-        curveTo(shape, [0.32, 0], [0.3, 0.22], [0.3, 0.5]),
-        curveTo(shape, [0.3, 0.78], [0.32, 1], [0.5, 1]),
-      ].join(' ')
-    ),
-  ],
+  queue: (shape) => {
+    const kx = QUEUE_CAP * KAPPA;
+    const ky = 0.5 * KAPPA;
+    const right = 1 - QUEUE_CAP;
+
+    return [
+      solid(
+        `${[
+          moveTo(shape, [QUEUE_CAP, 0]),
+          lineTo(shape, [right, 0]),
+          curveTo(shape, [right + kx, 0], [1, 0.5 - ky], [1, 0.5]),
+          curveTo(shape, [1, 0.5 + ky], [right + kx, 1], [right, 1]),
+          lineTo(shape, [QUEUE_CAP, 1]),
+          curveTo(shape, [QUEUE_CAP - kx, 1], [0, 0.5 + ky], [0, 0.5]),
+          curveTo(shape, [0, 0.5 - ky], [QUEUE_CAP - kx, 0], [QUEUE_CAP, 0]),
+        ].join(' ')} Z`
+      ),
+      strokeOnly(
+        [
+          moveTo(shape, [QUEUE_CAP, 0]),
+          curveTo(
+            shape,
+            [QUEUE_CAP + kx, 0],
+            [QUEUE_CAP * 2, 0.5 - ky],
+            [QUEUE_CAP * 2, 0.5]
+          ),
+          curveTo(
+            shape,
+            [QUEUE_CAP * 2, 0.5 + ky],
+            [QUEUE_CAP + kx, 1],
+            [QUEUE_CAP, 1]
+          ),
+        ].join(' ')
+      ),
+    ];
+  },
 } satisfies Partial<Record<FigureKind, FigureGeometry>>;

@@ -20,13 +20,11 @@ const SEQUENCE_ARROWS: Record<string, string> = {
 
 /** Sequence lines the converter drops whole, by their leading word. */
 const SEQUENCE_DROPPED = new Set([
-  'activate',
   'and',
   'autonumber',
   'box',
   'break',
   'create',
-  'deactivate',
   'destroy',
   'else',
   'end',
@@ -34,7 +32,6 @@ const SEQUENCE_DROPPED = new Set([
   'links',
   'loop',
   'alt',
-  'note',
   'opt',
   'par',
   'rect',
@@ -51,7 +48,8 @@ const isDrawnArrow = (token: string): boolean =>
 /**
  * One sequence line as native source, or `null` when the line is dropped.
  * Participants become `id = label` declarations; messages are respaced to
- * `from arrow to : label`; fragments and lifecycle verbs drop whole.
+ * `from arrow to : label`; activations and notes pass through as written;
+ * fragments drop whole.
  */
 export const convertSequenceLine = (
   code: string,
@@ -76,6 +74,10 @@ export const convertSequenceLine = (
   }
 
   if (/^title\b/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  if (/^(?:activate|deactivate|note)\b/i.test(trimmed)) {
     return trimmed;
   }
 

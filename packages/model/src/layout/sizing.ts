@@ -46,15 +46,26 @@ const widestLineOf = (label: string, size: number, measure: Measurer): number =>
  * clamped between the default width and the cap, and its height follows the
  * lines the same wrap the paint walker uses needs at that width, never below
  * the default height. Pure given the measurer: the label is read, not stored.
+ * `options` may narrow that claim for a family with its own clamp — sequence
+ * participants, say, shrink to fit between their own bounds — or name the
+ * label size a `font-size:` directive asks for, without touching the graph
+ * default.
  */
-export const sizeOfLabel = (label: string, measure?: Measurer): NodeSize => {
+export const sizeOfLabel = (
+  label: string,
+  measure?: Measurer,
+  options?: { maxW?: number; minW?: number; size?: number; widening?: number }
+): NodeSize => {
   if (measure === undefined) {
     return { h: LAYOUT_NODE.h, w: LAYOUT_NODE.w };
   }
-  const { size } = DEFAULT_TEXT_STYLE;
+  const size = options?.size ?? DEFAULT_TEXT_STYLE.size;
+  const minW = options?.minW ?? LAYOUT_NODE.w;
+  const maxW = options?.maxW ?? LABEL_MAX_W;
+  const widening = options?.widening ?? LABEL_WIDENING;
   const w = Math.min(
-    LABEL_MAX_W,
-    Math.max(LAYOUT_NODE.w, widestLineOf(label, size, measure) + LABEL_WIDENING)
+    maxW,
+    Math.max(minW, widestLineOf(label, size, measure) + widening)
   );
   const lines = wrapRuns(
     parseRuns(label),
@@ -72,11 +83,13 @@ export const sizeOfLabel = (label: string, measure?: Measurer): NodeSize => {
 
 /**
  * A per-node size lookup that sizes each node by its label under `measure`:
- * the first node carrying an id lends it a label, as placement does.
+ * the first node carrying an id lends it a label, as placement does. A
+ * `fontSize` labels are measured at that size instead of the default.
  */
 export const labelSizeOf = (
   nodes: readonly Pick<Node, 'id' | 'label'>[],
-  measure: Measurer
+  measure: Measurer,
+  fontSize?: number
 ): NodeSizeOf => {
   const labels = new Map<string, string>();
   for (const node of nodes) {
@@ -85,7 +98,12 @@ export const labelSizeOf = (
     }
   }
 
-  return (id) => sizeOfLabel(labels.get(id) ?? '', measure);
+  return (id) =>
+    sizeOfLabel(
+      labels.get(id) ?? '',
+      measure,
+      fontSize === undefined ? undefined : { size: fontSize }
+    );
 };
 
 /** The size of node `index` in a resolved list, or the zero box when absent. */

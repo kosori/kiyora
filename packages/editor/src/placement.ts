@@ -13,6 +13,7 @@ import {
   emptyTableRows,
   type FigureShape,
   type FrameShape,
+  frameStampStyle,
   type IconShape,
   type ImageFile,
   type ImageShape,
@@ -123,6 +124,7 @@ export const shapeFromPlacement = (
       ...placementBox(placement, DEFAULT_FRAME_SIZE),
       clip: true,
       kind,
+      style: frameStampStyle(style),
       variant: 'plain',
     };
 

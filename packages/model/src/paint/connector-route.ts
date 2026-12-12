@@ -23,6 +23,17 @@ const dedupe = (points: Point[]): Point[] =>
       point.y !== points[index - 1]?.y
   );
 
+/** How far a staircase steps out from its first end, in board units. */
+const STAIR_OUT = 48;
+
+const staircasePoints = ({ from, to }: ResolvedConnector): Point[] =>
+  dedupe([
+    from.point,
+    { x: from.point.x + STAIR_OUT, y: from.point.y },
+    { x: from.point.x + STAIR_OUT, y: to.point.y },
+    to.point,
+  ]);
+
 const elbowPoints = ({ from, to }: ResolvedConnector): Point[] => {
   const dx = to.point.x - from.point.x;
   const dy = to.point.y - from.point.y;
@@ -93,8 +104,28 @@ export const connectorPoints = (
   if (route === 'straight') {
     return [ends.from.point, ends.to.point];
   }
-  return route === 'elbow' ? elbowPoints(ends) : sampleCurve(ends);
+  if (route === 'elbow') {
+    return elbowPoints(ends);
+  }
+  if (route === 'staircase') {
+    return staircasePoints(ends);
+  }
+  return sampleCurve(ends);
 };
+
+/** The length a route travels, summed over the points it passes through. */
+export const routeLength = (points: readonly Point[]): number =>
+  points.reduce(
+    (sum, point, index) =>
+      index === 0
+        ? sum
+        : sum +
+          Math.hypot(
+            point.x - (points[index - 1]?.x ?? point.x),
+            point.y - (points[index - 1]?.y ?? point.y)
+          ),
+    0
+  );
 
 /** The `d` a route draws between its ends. */
 export const connectorPath = (

@@ -7,7 +7,7 @@ import { shapeBaseSchema } from './shape-base';
 import { tableSchema } from './table';
 
 /** The board's schema version. A migration bumps it. */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /**
  * The figure kinds: every shape the grammar names, less the ones a dedicated
@@ -121,11 +121,14 @@ export type Edge = z.infer<typeof edgeSchema>;
  * 0 to 1. An endpoint may name one to fix a connection to a specific edge, and
  * omits it when the author does not care — the walker then chooses one that
  * faces the other end. Fractions are clamped when they resolve, so a stale one
- * can never place an anchor off its shape.
+ * can never place an anchor off its shape. An offset shifts the resolved point
+ * from the edge in the shape's own unrotated space, so an end can sit past the
+ * edge — a sequence lifeline's tail, say — and still follow its shape.
  */
 export const anchorSchema = z.object({
   edge: edgeSchema,
   fraction: z.number().min(0).max(1),
+  offset: z.object({ x: z.number(), y: z.number() }).optional(),
 });
 
 /** Where on a shape a connector attaches. */
@@ -150,7 +153,7 @@ export const endpointSchema = z.discriminatedUnion('kind', [
 export type Endpoint = z.infer<typeof endpointSchema>;
 
 /** How a connector's line travels between its ends. */
-export const ROUTES = ['straight', 'curved', 'elbow'] as const;
+export const ROUTES = ['straight', 'curved', 'elbow', 'staircase'] as const;
 
 /** How a connector's line travels. */
 export const routeSchema = z.enum(ROUTES);

@@ -34,11 +34,11 @@ const VISIBILITY_SYMBOL: Record<string, string> = {
   public: '+',
 };
 
-/** One field as a table cell: its visibility, name, type and key, in source order. */
+/** One field as a table cell: its visibility, name, type and parenthesised key, in source order. */
 const fieldText = (field: EntityField): string =>
   `${VISIBILITY_SYMBOL[field.visibility ?? ''] ?? ''}${field.name}${
     field.type === undefined ? '' : `: ${field.type}`
-  }${field.key === undefined ? '' : ` ${field.key}`}`;
+  }${field.key === undefined ? '' : ` (${field.key})`}`;
 
 /** An entity's table rows: its label as header, its fields, then — when it has methods — a divider and the methods. */
 const tableRowsOf = (entity: Entity): string[][] => {
@@ -66,7 +66,8 @@ const tableSizeOf = (entity: Entity): NodeSize => {
 
 /**
  * Maps a class diagram onto shapes inside its frame: one data-table per
- * entity — its label as the header row, a row per field, a divider and a row
+ * entity, worn outline so only its header band carries its colour — its label
+ * as the header row, a row per field, a divider and a row
  * per method — a Group around each source group, and a connector per relation
  * bound to the tables it joins, with crowfoot or UML heads and a dash derived
  * from the relation's kind and identifying flag. Paint order is groups, then
@@ -158,7 +159,7 @@ export const mapClass = (
             : (groupIds.get(entity.group) ?? frame.id),
         rotation: 0,
         rows: tableRowsOf(entity),
-        style: nodeStyle(style, entity),
+        style: { ...nodeStyle(style, entity), fillStyle: 'outline' },
         w: placement.w,
         x: placement.x,
         y: placement.y,
@@ -178,7 +179,7 @@ export const mapClass = (
       boxes.get(relation.to),
       frame
     );
-    const text = relation.label ?? relation.cardinality ?? '';
+    const text = relation.label ?? '';
 
     return [
       {
