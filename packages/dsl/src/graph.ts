@@ -645,6 +645,7 @@ function buildDiagram(state: GraphState): {
 	}
 	const isBlock =
 		family === 'flowchart' || family === 'bpmn' || family === 'orgchart';
+	const flowsDown = family === 'flowchart' || family === 'orgchart';
 	for (const node of state.nodes) {
 		if (family !== 'statemachine') {
 			if (isBlock) {
@@ -705,7 +706,7 @@ function buildDiagram(state: GraphState): {
 		title: string;
 		variant?: 'orgchart' | 'statemachine';
 	} = {
-		direction: state.direction ?? (isBlock ? 'down' : 'right'),
+		direction: state.direction ?? (flowsDown ? 'down' : 'right'),
 		edges: state.edges,
 		groups: state.groups,
 		kind: 'graph',

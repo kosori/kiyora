@@ -388,11 +388,14 @@ describe('diagnosing a source', () => {
     expect(stamps('orgchart\nBoss -> Worker [head: arrow]')).toBe(true);
   });
 
-  it('still warns that bpmn swimlanes are not drawn', () => {
-    const source = 'bpmn\ngroup Lane {\n  A\n}\nA -> B';
+  it('warns about undrawn bpmn swimlanes only without a lane group', () => {
+    const bare = 'bpmn\nA -> B';
+    const grouped = 'bpmn\ngroup Lane {\n  A\n}\nA -> B';
 
-    expect(messagesOf(source)).toContain("swimlanes isn't drawn yet");
-    expect(stamps(source)).toBe(true);
+    expect(messagesOf(bare)).toContain("swimlanes isn't drawn yet");
+    expect(stamps(bare)).toBe(true);
+    expect(messagesOf(grouped)).not.toContain("swimlanes isn't drawn yet");
+    expect(stamps(grouped)).toBe(true);
   });
 
   it('leaves a clean graph with no undrawn warnings', () => {

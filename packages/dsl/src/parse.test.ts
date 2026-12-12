@@ -47,6 +47,28 @@ describe('parse', () => {
 		});
 	});
 
+	test('defaults bpmn to right while flowchart and orgchart default down', () => {
+		const bpmn = parse('bpmn\nA -> B');
+		assertGraph(bpmn.diagram);
+
+		expect(bpmn.diagram.direction).toBe('right');
+		expect(bpmn.diagram.nodes.map((node) => node.shape)).toEqual([
+			'rectangle',
+			'rectangle',
+		]);
+
+		for (const family of ['flowchart', 'orgchart']) {
+			const result = parse(`${family}\nA -> B`);
+			assertGraph(result.diagram);
+
+			expect(result.diagram.direction).toBe('down');
+			expect(result.diagram.nodes.map((node) => node.shape)).toEqual([
+				'rectangle',
+				'rectangle',
+			]);
+		}
+	});
+
 	test('drops a malformed edge and continues parsing later statements', () => {
 		const result = parse('A ->\nB\nC -> D');
 		assertGraph(result.diagram);

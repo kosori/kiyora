@@ -161,7 +161,10 @@ const undrawnWarnings = (
   );
   diagramField('legend', diagram.legend !== undefined);
   diagramField('kanban', diagram.kanban === true);
-  diagramField('swimlanes', diagram.swimlanes === true);
+  diagramField(
+    'swimlanes',
+    diagram.swimlanes === true && diagram.groups.length === 0
+  );
   for (const node of diagram.nodes) {
     if (node.icon !== undefined && nodeBadge(diagram, node) === undefined) {
       warnings.push(undrawnWarning('icon', node.span));

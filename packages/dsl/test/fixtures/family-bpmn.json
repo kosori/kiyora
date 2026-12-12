@@ -1,11 +1,10 @@
 {
   "diagnostics": [],
   "diagram": {
-    "kind": "graph",
-    "title": "",
-    "direction": "down",
+    "direction": "right",
     "edges": [],
     "groups": [],
+    "kind": "graph",
     "nodes": [
       {
         "id": "start",
@@ -38,6 +37,7 @@
         "shape": "rectangle"
       }
     ],
+    "title": "",
     "swimlanes": true
   }
 }
