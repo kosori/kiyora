@@ -1,0 +1,71 @@
+{
+  "diagnostics": [
+    {
+      "code": "attribute-ignored",
+      "message": "duplicate title ignored",
+      "severity": "warning",
+      "span": {
+        "end": {
+          "column": 19,
+          "line": 2
+        },
+        "start": {
+          "column": 1,
+          "line": 2
+        }
+      }
+    }
+  ],
+  "diagram": {
+    "direction": "right",
+    "edges": [
+      {
+        "from": "a",
+        "span": {
+          "end": {
+            "column": 6,
+            "line": 3
+          },
+          "start": {
+            "column": 1,
+            "line": 3
+          }
+        },
+        "to": "b"
+      }
+    ],
+    "groups": [],
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "a",
+        "label": "A",
+        "span": {
+          "end": {
+            "column": 6,
+            "line": 3
+          },
+          "start": {
+            "column": 1,
+            "line": 3
+          }
+        }
+      },
+      {
+        "id": "b",
+        "label": "B",
+        "span": {
+          "end": {
+            "column": 6,
+            "line": 3
+          },
+          "start": {
+            "column": 1,
+            "line": 3
+          }
+        }
+      }
+    ],
+    "title": "First Title"
+  }
+}

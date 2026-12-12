@@ -1,4 +1,5 @@
 import { boardSnapshotKey, LIBRARY_KEY } from '@kiyora/editor';
+import { SCHEMA_VERSION } from '@kiyora/model';
 import { crashPanelKey } from '../../lib/panel-crash';
 import {
   boardStorageKey,
@@ -113,7 +114,7 @@ test('an older board is lifted rather than discarded, and its bytes are snapshot
   });
 
   const lifted = page.getByTestId('board').locator(`path[d="${legacyPath}"]`);
-  await expect(lifted).toHaveAttribute('fill', 'rgba(25, 113, 194, 0.2)');
+  await expect(lifted).toHaveAttribute('fill', 'rgba(25, 113, 194, 0.35)');
   await expect(lifted).toHaveAttribute('stroke', '#1e1e1e');
 
   await expect(status(page)).toHaveAttribute('data-migrated', '0');
@@ -159,7 +160,7 @@ test('a corrupt board is set aside, and a fresh empty one takes its place', asyn
         }
       }, BOARD_KEY)
     )
-    .toBe(3);
+    .toBe(SCHEMA_VERSION);
 
   await expect(page.getByTestId('canvas')).toHaveAttribute(
     'data-ready',

@@ -1,0 +1,112 @@
+{
+  "diagnostics": [],
+  "diagram": {
+    "direction": "right",
+    "edges": [
+      {
+        "from": "a",
+        "span": {
+          "end": {
+            "column": 6,
+            "line": 2
+          },
+          "start": {
+            "column": 1,
+            "line": 2
+          }
+        },
+        "to": "b"
+      },
+      {
+        "from": "b",
+        "span": {
+          "end": {
+            "column": 6,
+            "line": 3
+          },
+          "start": {
+            "column": 1,
+            "line": 3
+          }
+        },
+        "to": "c"
+      },
+      {
+        "from": "c",
+        "span": {
+          "end": {
+            "column": 6,
+            "line": 4
+          },
+          "start": {
+            "column": 1,
+            "line": 4
+          }
+        },
+        "to": "d"
+      }
+    ],
+    "groups": [],
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "a",
+        "label": "A",
+        "span": {
+          "end": {
+            "column": 6,
+            "line": 2
+          },
+          "start": {
+            "column": 1,
+            "line": 2
+          }
+        }
+      },
+      {
+        "id": "b",
+        "label": "B",
+        "span": {
+          "end": {
+            "column": 6,
+            "line": 2
+          },
+          "start": {
+            "column": 1,
+            "line": 2
+          }
+        }
+      },
+      {
+        "id": "c",
+        "label": "C",
+        "span": {
+          "end": {
+            "column": 6,
+            "line": 3
+          },
+          "start": {
+            "column": 1,
+            "line": 3
+          }
+        }
+      },
+      {
+        "id": "d",
+        "label": "D",
+        "span": {
+          "end": {
+            "column": 6,
+            "line": 4
+          },
+          "start": {
+            "column": 1,
+            "line": 4
+          }
+        }
+      }
+    ],
+    "title": "",
+    "spine": ["a", "b", "c"]
+  }
+}

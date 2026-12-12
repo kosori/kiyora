@@ -44,6 +44,20 @@ export const styleSchema = z.object({
 /** How a shape's outline and interior are styled. */
 export type Style = z.infer<typeof styleSchema>;
 
+/**
+ * The style a newborn frame is stamped with: the caller's style carrying a
+ * quiet gray outline at width 1, rounded corners and an outline interior, so
+ * a frame reads as a container rather than another figure. Stamp-time only —
+ * a frame that already exists keeps the style it was born or restyled with.
+ */
+export const frameStampStyle = (style: Style): Style => ({
+  ...style,
+  corner: 'rounded',
+  fillStyle: 'outline',
+  stroke: 'gray',
+  strokeWidth: 1,
+});
+
 /** What a shape is, and where it sits, whatever it draws. */
 export const shapeBaseSchema = z.object({
   h: z.number(),

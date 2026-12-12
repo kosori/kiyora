@@ -1,5 +1,6 @@
 import { openStarterBoard } from '../fixtures/library';
 import { expect, type Page, test } from '../fixtures/offline';
+import { roundedRectPath } from './paths';
 
 /** Wait for the surface to say it can act, so paint is on screen before a gesture. */
 const open = async (page: Page): Promise<void> => {
@@ -21,6 +22,38 @@ const board = (page: Page) => page.getByTestId('board');
 /** A shape's clean geometry, keyed by the id the store minted for it. */
 const clean = (page: Page, id: string) =>
   board(page).locator(`path[data-shape="${id}"]`);
+
+/** Every coordinate pair a painted `d` names, in order. */
+const pointsOf = async (page: Page, id: string) => {
+  const d = await clean(page, id).first().getAttribute('d');
+  if (d === null) {
+    throw new Error(`the shape ${id} painted no path`);
+  }
+  const numbers = d.match(/-?\d+(?:\.\d+)?/g) ?? [];
+  const points: { x: number; y: number }[] = [];
+
+  for (let index = 0; index + 1 < numbers.length; index += 2) {
+    points.push({ x: Number(numbers[index]), y: Number(numbers[index + 1]) });
+  }
+
+  return points;
+};
+
+/** The box a painted path spans, and the centre its lifeline hangs from. */
+const bboxOf = async (page: Page, id: string) => {
+  const points = await pointsOf(page, id);
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+
+  return {
+    bottom: Math.max(...ys),
+    cx: (left + Math.max(...xs)) / 2,
+    h: Math.max(...ys) - top,
+    w: Math.max(...xs) - left,
+  };
+};
 
 const frame = { h: 300, w: 400, x: 100, y: 100 };
 
@@ -97,7 +130,7 @@ test('a source applies to the selected frame as one undo, and survives a reload'
 
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 136 124 L 272 124 C 278.627 124 284 129.373 284 136 L 284 212 C 284 218.627 278.627 224 272 224 L 136 224 C 129.373 224 124 218.627 124 212 L 124 136 C 124 129.373 129.373 124 136 124'
+    'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 252 C 284 258.627 278.627 264 272 264 L 136 264 C 129.373 264 124 258.627 124 252 L 124 176 C 124 169.373 129.373 164 136 164'
   );
   await expect(clean(page, 'rectangle-1')).toHaveAttribute('fill', 'none');
 
@@ -106,13 +139,13 @@ test('a source applies to the selected frame as one undo, and survives a reload'
   await expect(clean(page, 'rectangle-1')).toBeHidden();
   await expect(clean(page, 'frame-1')).toHaveAttribute(
     'd',
-    'M 100 100 L 500 100 L 500 400 L 100 400 Z'
+    roundedRectPath(100, 100, 400, 300)
   );
 
   await page.getByTestId('redo').click();
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 136 124 L 272 124 C 278.627 124 284 129.373 284 136 L 284 212 C 284 218.627 278.627 224 272 224 L 136 224 C 129.373 224 124 218.627 124 212 L 124 136 C 124 129.373 129.373 124 136 124'
+    'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 252 C 284 258.627 278.627 264 272 264 L 136 264 C 129.373 264 124 258.627 124 252 L 124 176 C 124 169.373 129.373 164 136 164'
   );
 
   await expect(page.getByTestId('save-status')).toHaveAttribute(
@@ -130,7 +163,7 @@ test('a source applies to the selected frame as one undo, and survives a reload'
   await expect(source(page)).toHaveValue('Box [rectangle]');
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 136 124 L 272 124 C 278.627 124 284 129.373 284 136 L 284 212 C 284 218.627 278.627 224 272 224 L 136 224 C 129.373 224 124 218.627 124 212 L 124 136 C 124 129.373 129.373 124 136 124'
+    'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 252 C 284 258.627 278.627 264 272 264 L 136 264 C 129.373 264 124 258.627 124 252 L 124 176 C 124 169.373 129.373 164 136 164'
   );
 });
 
@@ -152,7 +185,7 @@ test('the generated figure is a member of the frame, so moving the frame carries
 
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 180 128 L 316 128 C 322.627 128 328 133.373 328 140 L 328 216 C 328 222.627 322.627 228 316 228 L 180 228 C 173.373 228 168 222.627 168 216 L 168 140 C 168 133.373 173.373 128 180 128'
+    'M 180 168 L 316 168 C 322.627 168 328 173.373 328 180 L 328 256 C 328 262.627 322.627 268 316 268 L 180 268 C 173.373 268 168 262.627 168 256 L 168 180 C 168 173.373 173.373 168 180 168'
   );
 });
 
@@ -166,10 +199,21 @@ test('an unreadable source leaves the board intact and keeps its text', async ({
   await source(page).fill('->');
   await source(page).press('Control+Enter');
 
+  // The first press only arms: the error line would be skipped.
+  await expect(page.getByTestId('code-armed')).toContainText(
+    '1 error — that line will be skipped'
+  );
+  await expect(clean(page, 'rectangle-1')).toBeHidden();
+
+  await page.getByTestId('code-apply').click();
+
+  await expect(page.getByTestId('code-status')).toContainText(
+    'Couldn’t draw this. Check the code and try again.'
+  );
   await expect(clean(page, 'rectangle-1')).toBeHidden();
   await expect(clean(page, 'frame-1')).toHaveAttribute(
     'd',
-    'M 100 100 L 500 100 L 500 400 L 100 400 Z'
+    roundedRectPath(100, 100, 400, 300)
   );
   await expect(source(page)).toHaveValue('->');
 });
@@ -207,7 +251,7 @@ test('diagnostics list in source order and clicking one moves the caret to its l
         element instanceof HTMLTextAreaElement ? element.selectionStart : -1
       )
     )
-    .toBe(text.indexOf('Nope'));
+    .toBe(text.indexOf('not-a-shape'));
 
   // Inserting a line above shifts both diagnostics, because the list derives
   // from the text on screen rather than from the last apply.
@@ -228,16 +272,24 @@ test('an error leaves the lines after it parsed and painted', async ({
   await source(page).fill('->\nBox');
   await source(page).press('Control+Enter');
 
+  // Arming first: nothing paints until the same text is applied again.
+  await expect(page.getByTestId('code-armed')).toContainText(
+    '1 error — that line will be skipped'
+  );
+  await expect(clean(page, 'rectangle-1')).toBeHidden();
+
+  await source(page).press('Control+Enter');
+
   await expect(page.getByTestId('code-diagnostic')).toContainText(
     'edge needs both ends'
   );
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 136 124 L 272 124 C 278.627 124 284 129.373 284 136 L 284 212 C 284 218.627 278.627 224 272 224 L 136 224 C 129.373 224 124 218.627 124 212 L 124 136 C 124 129.373 129.373 124 136 124'
+    'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 252 C 284 258.627 278.627 264 272 264 L 136 264 C 129.373 264 124 258.627 124 252 L 124 176 C 124 169.373 129.373 164 136 164'
   );
 });
 
-test('an unsupported family is one diagnostic and the rest of the file still applies', async ({
+test('an unsupported family stamps nothing, leaves the frame paint, and is one diagnostic', async ({
   page,
 }) => {
   await open(page);
@@ -245,8 +297,19 @@ test('an unsupported family is one diagnostic and the rest of the file still app
   await selectFrame(page);
   await openCode(page);
 
-  await source(page).fill('wireframe\nBox [rectangle]');
+  await source(page).fill('Box [rectangle]');
   await source(page).press('Control+Enter');
+  const stamped =
+    'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 252 C 284 258.627 278.627 264 272 264 L 136 264 C 129.373 264 124 258.627 124 252 L 124 176 C 124 169.373 129.373 164 136 164';
+  await expect(clean(page, 'rectangle-1')).toHaveAttribute('d', stamped);
+
+  await source(page).fill('wireframe\nOther [rectangle]');
+  await source(page).press('Control+Enter');
+  await expect(page.getByTestId('code-armed')).toBeVisible();
+  await page.getByTestId('code-apply').click();
+  await expect(page.getByTestId('code-status')).toContainText(
+    'Couldn’t draw this. Check the code and try again.'
+  );
 
   const diagnostics = page.getByTestId('code-diagnostic');
   await expect(diagnostics.nth(0)).toHaveAttribute('data-severity', 'error');
@@ -255,10 +318,9 @@ test('an unsupported family is one diagnostic and the rest of the file still app
   );
   await expect(diagnostics.nth(0)).toContainText('Line 1');
   await expect(diagnostics.nth(1)).toBeHidden();
-  await expect(clean(page, 'rectangle-1')).toHaveAttribute(
-    'd',
-    'M 136 124 L 272 124 C 278.627 124 284 129.373 284 136 L 284 212 C 284 218.627 278.627 224 272 224 L 136 224 C 129.373 224 124 218.627 124 212 L 124 136 C 124 129.373 129.373 124 136 124'
-  );
+  // Rejected: the draft stays on screen and the last good paint is untouched.
+  await expect(source(page)).toHaveValue('wireframe\nOther [rectangle]');
+  await expect(clean(page, 'rectangle-1')).toHaveAttribute('d', stamped);
 });
 
 test('Mod+Enter outside the panel applies nothing, as before', async ({
@@ -299,7 +361,7 @@ test('typing makes the source pending, and applying clears it', async ({
   await expect(page.getByTestId('code-pending')).toBeHidden();
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 136 124 L 272 124 C 278.627 124 284 129.373 284 136 L 284 212 C 284 218.627 278.627 224 272 224 L 136 224 C 129.373 224 124 218.627 124 212 L 124 136 C 124 129.373 129.373 124 136 124'
+    'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 252 C 284 258.627 278.627 264 272 264 L 136 264 C 129.373 264 124 258.627 124 252 L 124 176 C 124 169.373 129.373 164 136 164'
   );
 });
 
@@ -315,27 +377,38 @@ test('moving a generated shape makes the frame stale, and applying asks', async 
 
   // A fresh frame applies silently.
   await expect(page.getByTestId('code-confirm')).toBeHidden();
-  await expect(page.getByTestId('code-stale')).toBeHidden();
+  await expect(page.getByTestId('code-link')).toContainText(
+    'Editing “Architecture”. Updating replaces it and keeps shapes added by hand.'
+  );
 
   // Drag the generated figure 20 units to the right. It lands on the starter
   // rectangle's edges, which the guides hold instead of the grid.
-  await drag(page, { x: 180, y: 160 }, { x: 200, y: 160 });
+  await drag(page, { x: 180, y: 200 }, { x: 200, y: 200 });
 
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 152 120 L 288 120 C 294.627 120 300 125.373 300 132 L 300 208 C 300 214.627 294.627 220 288 220 L 152 220 C 145.373 220 140 214.627 140 208 L 140 132 C 140 125.373 145.373 120 152 120'
+    'M 152 170 L 288 170 C 294.627 170 300 175.373 300 182 L 300 258 C 300 264.627 294.627 270 288 270 L 152 270 C 145.373 270 140 264.627 140 258 L 140 182 C 140 175.373 145.373 170 152 170'
   );
 
   // The panel follows the generated shape back to its frame.
-  await expect(page.getByTestId('code-stale')).toContainText('Stale');
+  await expect(page.getByTestId('code-link')).toContainText(
+    'was edited on the canvas. Updating from this code replaces those edits.'
+  );
+  await expect(page.getByTestId('code-link')).toContainText(
+    '2 shapes this code generated are still on the canvas.'
+  );
 
   // Selecting the frame and panning leave it where the hand edit put it.
   await selectFrame(page);
-  await expect(page.getByTestId('code-stale')).toContainText('Stale');
+  await expect(page.getByTestId('code-link')).toContainText(
+    'was edited on the canvas'
+  );
   await page.keyboard.down('Space');
   await drag(page, { x: 40, y: 40 }, { x: 70, y: 60 });
   await page.keyboard.up('Space');
-  await expect(page.getByTestId('code-stale')).toContainText('Stale');
+  await expect(page.getByTestId('code-link')).toContainText(
+    'was edited on the canvas'
+  );
 
   await source(page).fill('Next');
   await page.getByTestId('code-apply').click();
@@ -347,7 +420,7 @@ test('moving a generated shape makes the frame stale, and applying asks', async 
   await expect(source(page)).toHaveValue('Next');
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 152 120 L 288 120 C 294.627 120 300 125.373 300 132 L 300 208 C 300 214.627 294.627 220 288 220 L 152 220 C 145.373 220 140 214.627 140 208 L 140 132 C 140 125.373 145.373 120 152 120'
+    'M 152 170 L 288 170 C 294.627 170 300 175.373 300 182 L 300 258 C 300 264.627 294.627 270 288 270 L 152 270 C 145.373 270 140 264.627 140 258 L 140 182 C 140 175.373 145.373 170 152 170'
   );
 
   // Confirming replaces exactly the generated shapes and clears both flags.
@@ -356,9 +429,12 @@ test('moving a generated shape makes the frame stale, and applying asks', async 
   await expect(page.getByTestId('code-confirm')).toBeHidden();
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 136 124 L 272 124 C 278.627 124 284 129.373 284 136 L 284 212 C 284 218.627 278.627 224 272 224 L 136 224 C 129.373 224 124 218.627 124 212 L 124 136 C 124 129.373 129.373 124 136 124'
+    'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 252 C 284 258.627 278.627 264 272 264 L 136 264 C 129.373 264 124 258.627 124 252 L 124 176 C 124 169.373 129.373 164 136 164'
   );
-  await expect(page.getByTestId('code-stale')).toBeHidden();
+  await expect(page.getByTestId('code-link')).toContainText(
+    'Editing “Architecture”'
+  );
+  await expect(page.getByTestId('code-link')).not.toContainText('was edited');
   await expect(page.getByTestId('code-pending')).toBeHidden();
   await expect(source(page)).toHaveValue('Next');
 });
@@ -391,7 +467,7 @@ test('a hand-added shape inside the frame survives an apply', async ({
   );
   await expect(clean(page, 'rectangle-1')).toHaveAttribute(
     'd',
-    'M 136 124 L 272 124 C 278.627 124 284 129.373 284 136 L 284 212 C 284 218.627 278.627 224 272 224 L 136 224 C 129.373 224 124 218.627 124 212 L 124 136 C 124 129.373 129.373 124 136 124'
+    'M 136 164 L 272 164 C 278.627 164 284 169.373 284 176 L 284 252 C 284 258.627 278.627 264 272 264 L 136 264 C 129.373 264 124 258.627 124 252 L 124 176 C 124 169.373 129.373 164 136 164'
   );
 });
 
@@ -413,14 +489,72 @@ test('the frame grows to hold the diagram and never shrinks', async ({
 
   await expect(clean(page, 'frame-1')).toHaveAttribute(
     'd',
-    'M 100 100 L 308 100 L 308 248 L 100 248 Z'
+    roundedRectPath(100, 100, 208, 188)
   );
 
   await source(page).fill('');
-  await source(page).press('Control+Enter');
 
+  // An emptied panel over a generated diagram offers to clear it.
+  await expect(page.getByTestId('code-apply')).toContainText('Clear diagram');
+  await page.getByTestId('code-apply').click();
+
+  await expect(page.getByTestId('code-status')).toContainText(
+    'Cleared diagram. Undo restores it.'
+  );
+  await expect(clean(page, 'rectangle-1')).toBeHidden();
   await expect(clean(page, 'frame-1')).toHaveAttribute(
     'd',
-    'M 100 100 L 308 100 L 308 248 L 100 248 Z'
+    roundedRectPath(100, 100, 208, 188)
   );
+  await expect(source(page)).toHaveValue('');
+  await expect(page.getByTestId('code-apply')).toBeDisabled();
+  await expect(page.getByTestId('code-empty-hint')).toContainText(
+    'Nothing to draw yet. Add a node or an edge.'
+  );
+});
+
+test('a sequence source paints participants lifelines and messages', async ({
+  page,
+}) => {
+  await open(page);
+  await drawFrame(page);
+  await selectFrame(page);
+  await openCode(page);
+  await source(page).fill('sequence\nAlice -> Bob: hello\nBob -> Alice: reply');
+  await source(page).press('Control+Enter');
+
+  // Participants shrink to their measured labels, so their widths follow the
+  // real font; assert the boxes and centres the paint spans instead of bytes.
+  await expect(clean(page, 'rectangle-1')).toBeVisible();
+  await expect(clean(page, 'rectangle-2')).toBeVisible();
+  const alice = await bboxOf(page, 'rectangle-1');
+  const bob = await bboxOf(page, 'rectangle-2');
+
+  expect(alice.h).toBe(44);
+  expect(bob.h).toBe(44);
+  expect(alice.w).toBeLessThan(160);
+  expect(bob.w).toBeLessThan(160);
+
+  // Each lifeline hangs from its participant's bottom centre to below the
+  // last message, and the first message crosses between the two centres.
+  const aliceLifeline = await pointsOf(page, 'connector-1');
+  const bobLifeline = await pointsOf(page, 'connector-2');
+  const firstMessage = await pointsOf(page, 'connector-3');
+
+  expect(aliceLifeline[0]?.x).toBeCloseTo(alice.cx, 2);
+  expect(aliceLifeline[0]?.y).toBe(alice.bottom);
+  expect(aliceLifeline.at(-1)?.x).toBeCloseTo(alice.cx, 2);
+  expect(aliceLifeline.at(-1)?.y).toBeGreaterThan(alice.bottom);
+  expect(bobLifeline[0]?.x).toBeCloseTo(bob.cx, 2);
+  expect(bobLifeline[0]?.y).toBe(bob.bottom);
+  expect(bobLifeline.at(-1)?.x).toBeCloseTo(bob.cx, 2);
+  expect(firstMessage[0]?.x).toBeCloseTo(alice.cx, 2);
+  expect(firstMessage.at(-1)?.x).toBeCloseTo(bob.cx, 2);
+  expect(firstMessage[0]?.y).toBe(firstMessage.at(-1)?.y);
+  expect(firstMessage[0]?.y).toBeGreaterThan(bob.bottom);
+  await expect
+    .poll(() => board(page).textContent())
+    .toContain('Sequence diagram');
+  await expect.poll(() => board(page).textContent()).toContain('Alice');
+  await expect.poll(() => board(page).textContent()).toContain('hello');
 });

@@ -62,11 +62,15 @@ const edgeOf = (endpoint: Endpoint): EdgeChoice =>
 const anchorOf = (endpoint: Endpoint): Anchor | undefined =>
   endpoint.kind === 'bound' ? endpoint.anchor : undefined;
 
-/** The anchor an edge choice writes, keeping a fraction already in force. */
+/** The anchor an edge choice writes, keeping the fraction and offset in force. */
 const anchorFor = (choice: EdgeChoice, current?: Anchor): Anchor | null =>
   choice === 'auto'
     ? null
-    : { edge: choice, fraction: current?.fraction ?? 0.5 };
+    : {
+        edge: choice,
+        fraction: current?.fraction ?? 0.5,
+        ...(current?.offset === undefined ? {} : { offset: current.offset }),
+      };
 
 /**
  * The connector's own controls: its route, a head for each end, and the edge

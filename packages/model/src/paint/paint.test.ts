@@ -1,13 +1,18 @@
 import {
   type Board,
+  type Measurer,
   type PaintContext,
   paintBoard,
+  paintShape,
   parseBoard,
   SCHEMA_VERSION,
 } from '@kiyora/model';
 import { describe, expect, it } from 'vitest';
 
 const light: PaintContext = { theme: 'light' };
+
+/** A deterministic measurer: every character is half the run's size wide. */
+const measure: Measurer = (run) => run.text.length * run.size * 0.5;
 
 const drawn = (board: Board): (string | undefined)[] =>
   paintBoard(board, light).children.map((child) => child.paths[0]?.d);
@@ -100,6 +105,29 @@ describe('painting a board', () => {
 
     expect(onLight.children[0]?.paths[0]?.fill).toBe('#2f9e44');
     expect(onDark.children[0]?.paths[0]?.fill).toBe('#8ce99a');
+  });
+
+  it('paints a bold figure label in whichever ink contrasts its fill', () => {
+    const labelFillOf = (fill: string): string | undefined =>
+      paintBoard(
+        board([
+          shape({
+            style: {
+              corner: 'sharp',
+              dash: 'solid',
+              fill,
+              fillStyle: 'bold',
+              stroke: fill,
+              strokeWidth: 2,
+            },
+            text: 'Words',
+          }),
+        ]),
+        { measure, theme: 'light' }
+      ).children[0]?.text?.[0]?.fill;
+
+    expect(labelFillOf('blue')).toBe('#ffffff');
+    expect(labelFillOf('yellow')).toBe('#1e1e1e');
   });
 
   it('breaks a dashed or dotted stroke into its pattern, and leaves a solid one unbroken', () => {
@@ -212,6 +240,72 @@ describe('painting a group', () => {
     expect(inner?.paths).toEqual([]);
     expect(inner?.children.map((child) => child.shapeId)).toEqual(['member-1']);
   });
+
+  it('paints a labelled group container at group alpha, its label once in the strip', () => {
+    const paint = paintBoard(
+      board([
+        group({ id: 'group-1', text: 'Web' }),
+        shape({ id: 'member-1', parentId: 'group-1', x: 20, y: 30 }),
+      ]),
+      { measure, theme: 'light' }
+    );
+    const [container] = paint.children;
+    const words = (container?.text ?? []).flatMap((line) =>
+      line.runs.map((run) => run.text)
+    );
+
+    // The padded box starts at y -10; the container rect begins below the
+    // 24-high label strip at y 14, while the label itself stays put above it.
+    expect(container?.paths[0]).toEqual({
+      d: 'M 4 14 L 136 14 L 136 106 L 4 106 Z',
+      fill: 'rgba(47, 158, 68, 0.1)',
+      stroke: '#1e1e1e',
+      strokeWidth: 2,
+    });
+    expect(words).toEqual(['Web']);
+    expect(container?.text?.[0]).toMatchObject({
+      align: 'left',
+      size: 12,
+      x: 12,
+      y: 0,
+    });
+    expect(container?.children[0]?.paths[0]?.d).toBe(
+      'M 20 30 L 120 30 L 120 90 L 20 90 Z'
+    );
+  });
+
+  it('paints nothing for a labelled group that holds nothing', () => {
+    const paint = paintBoard(board([group({ id: 'group-1', text: 'Empty' })]), {
+      measure,
+      theme: 'light',
+    });
+
+    expect(paint.children[0]?.paths).toEqual([]);
+    expect(paint.children[0]?.text).toBeUndefined();
+  });
+
+  it('fails loudly for a labelled container with no measurer', () => {
+    const shapes = [
+      group({ id: 'group-1', text: 'Web' }),
+      shape({ id: 'member-1', parentId: 'group-1', x: 20, y: 30 }),
+    ];
+
+    expect(() => paintBoard(board(shapes), light)).toThrow(
+      'painting text needs a measurer on the context'
+    );
+  });
+
+  it('does not centre a labelled group label when painted on its own', () => {
+    const [labelled] = board([group({ id: 'group-1', text: 'Web' })]).shapes;
+
+    if (labelled === undefined) {
+      throw new Error('the fixture painted no group');
+    }
+    const paint = paintShape(labelled, { measure, theme: 'light' });
+
+    expect(paint.paths).toEqual([]);
+    expect(paint.text).toBeUndefined();
+  });
 });
 
 describe('painting an icon', () => {
@@ -260,5 +354,62 @@ describe('painting an icon', () => {
     expect(paint.children[0]?.paths[0]?.d).toBe(
       'M 0 0 L 100 0 L 100 60 L 0 60 Z'
     );
+  });
+});
+
+describe('painting a figure badge', () => {
+  const badged = (overrides: Record<string, unknown> = {}) =>
+    shape({ badge: { name: 'star', position: 'hanging' }, ...overrides });
+
+  const icons = { star: 'M4 4 L20 20' };
+
+  it('paints the chip and its glyph over the figure, on top', () => {
+    const paint = paintBoard(board([badged()]), { icons, theme: 'light' });
+    const paths = paint.children[0]?.paths ?? [];
+
+    expect(paths).toHaveLength(3);
+    expect(paths[1]).toMatchObject({
+      fill: '#ffffff',
+      stroke: '#1e1e1e',
+      strokeWidth: 1.5,
+    });
+    expect(paths[1]?.d).toContain('A 6 6');
+    expect(paths[2]).toMatchObject({
+      d: 'M4 4 L20 20',
+      fill: 'none',
+      transform: 'translate(-2 -2) scale(0.667)',
+    });
+  });
+
+  it('paints the chip in the dark canvas colour on a dark theme', () => {
+    const paint = paintBoard(board([badged()]), { icons, theme: 'dark' });
+
+    expect(paint.children[0]?.paths[1]?.fill).toBe('#1e1e1e');
+  });
+
+  it('turns the badge with its figure', () => {
+    const paint = paintBoard(board([badged({ rotation: 90 })]), {
+      icons,
+      theme: 'light',
+    });
+    const paths = paint.children[0]?.paths ?? [];
+
+    expect(paths[1]?.transform).toBe('rotate(90 50 30)');
+    expect(paths[2]?.transform).toContain('rotate(90 50 30)');
+  });
+
+  it('paints no badge when no dataset has arrived yet', () => {
+    const paint = paintBoard(board([badged()]), light);
+
+    expect(paint.children[0]?.paths).toHaveLength(1);
+  });
+
+  it('paints no badge for a name the dataset does not know', () => {
+    const paint = paintBoard(
+      board([badged({ badge: { name: 'not-an-icon', position: 'hanging' } })]),
+      { icons, theme: 'light' }
+    );
+
+    expect(paint.children[0]?.paths).toHaveLength(1);
   });
 });

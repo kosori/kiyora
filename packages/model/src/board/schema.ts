@@ -7,7 +7,7 @@ import { shapeBaseSchema } from './shape-base';
 import { tableSchema } from './table';
 
 /** The board's schema version. A migration bumps it. */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 5;
 
 /**
  * The figure kinds: every shape the grammar names, less the ones a dedicated
@@ -23,7 +23,32 @@ export type FigureKind = z.infer<typeof figureKindSchema>;
 /** The figure kinds, in the grammar's order, for a picker that shows them all. */
 export const FIGURE_KINDS: readonly FigureKind[] = figureKindSchema.options;
 
-const figureSchema = shapeBaseSchema.extend({ kind: figureKindSchema });
+/** Where a figure's badge hangs. Only the hanging corner exists for now. */
+export const BADGE_POSITIONS = ['hanging'] as const;
+
+/** Where a figure's badge hangs. */
+export const badgePositionSchema = z.enum(BADGE_POSITIONS);
+
+/** Where a figure's badge hangs. */
+export type BadgePosition = z.infer<typeof badgePositionSchema>;
+
+/**
+ * A badge on a figure: one icon from the dataset, hung over the figure's
+ * top-left corner. It carries only the icon's name, like an icon shape, so a
+ * name this build does not know paints no badge rather than a placeholder.
+ */
+export const badgeSchema = z.object({
+  name: z.string().min(1),
+  position: badgePositionSchema,
+});
+
+/** A badge on a figure: a named icon hung at one corner. */
+export type Badge = z.infer<typeof badgeSchema>;
+
+const figureSchema = shapeBaseSchema.extend({
+  badge: badgeSchema.optional(),
+  kind: figureKindSchema,
+});
 
 /** A figure: the shapes the vocabulary draws from a name. */
 export type FigureShape = z.infer<typeof figureSchema>;
@@ -96,11 +121,14 @@ export type Edge = z.infer<typeof edgeSchema>;
  * 0 to 1. An endpoint may name one to fix a connection to a specific edge, and
  * omits it when the author does not care — the walker then chooses one that
  * faces the other end. Fractions are clamped when they resolve, so a stale one
- * can never place an anchor off its shape.
+ * can never place an anchor off its shape. An offset shifts the resolved point
+ * from the edge in the shape's own unrotated space, so an end can sit past the
+ * edge — a sequence lifeline's tail, say — and still follow its shape.
  */
 export const anchorSchema = z.object({
   edge: edgeSchema,
   fraction: z.number().min(0).max(1),
+  offset: z.object({ x: z.number(), y: z.number() }).optional(),
 });
 
 /** Where on a shape a connector attaches. */
@@ -125,7 +153,7 @@ export const endpointSchema = z.discriminatedUnion('kind', [
 export type Endpoint = z.infer<typeof endpointSchema>;
 
 /** How a connector's line travels between its ends. */
-export const ROUTES = ['straight', 'curved', 'elbow'] as const;
+export const ROUTES = ['straight', 'curved', 'elbow', 'staircase'] as const;
 
 /** How a connector's line travels. */
 export const routeSchema = z.enum(ROUTES);
@@ -193,7 +221,8 @@ export type StickyShape = z.infer<typeof stickySchema>;
 
 /**
  * A group: a shape that holds other shapes so they move together. It paints no
- * ink of its own, and its box is derived from its members rather than read from
+ * ink of its own unless it carries a label — a labelled source group paints its
+ * container — and its box is derived from its members rather than read from
  * the base box the schema requires. That stored box is a documented stand-in:
  * the app writes zeros when the group is made and never reads or rewrites it,
  * so a drag can never leave a stale box behind.

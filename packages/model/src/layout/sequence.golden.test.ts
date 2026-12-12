@@ -1,0 +1,140 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { parse, type SequenceDiagram } from '@kiyora/dsl';
+import { describe, expect, it } from 'vitest';
+import type { Bounds } from '../paint/figures';
+import { LAYOUT_INSET } from './layered';
+import { layoutSequence, type SequenceLayout } from './sequence';
+
+const FRAME: Bounds = { h: 600, w: 800, x: 100, y: 100 };
+
+const SCENE = 'sequence\nAlice -> Bob: hello\nBob -> Alice: reply';
+
+const sequenceOf = (source: string): SequenceDiagram => {
+  const { diagram } = parse(source);
+  if (diagram.kind !== 'sequence') {
+    throw new Error('the fixture is not a sequence diagram');
+  }
+
+  return diagram;
+};
+
+const golden = (name: string): SequenceLayout =>
+  JSON.parse(
+    readFileSync(
+      fileURLToPath(new URL(`./goldens/${name}`, import.meta.url)),
+      'utf8'
+    )
+  ) as SequenceLayout;
+
+describe('the sequence layout', () => {
+  it('matches the committed golden', () => {
+    expect(layoutSequence(sequenceOf(SCENE), FRAME, LAYOUT_INSET)).toEqual(
+      golden('sequence.json')
+    );
+  });
+
+  it('produces the same boxes when the same source is laid out twice', () => {
+    expect(layoutSequence(sequenceOf(SCENE), FRAME, LAYOUT_INSET)).toEqual(
+      layoutSequence(sequenceOf(SCENE), FRAME, LAYOUT_INSET)
+    );
+  });
+
+  it('spans an activation bar over the rows involving its actor, floored', () => {
+    const layout = layoutSequence(
+      sequenceOf(
+        'sequence\nAlice -> Bob: hello\nactivate Bob\nBob -> Alice: reply\ndeactivate Bob\nAlice -> Bob: done'
+      ),
+      FRAME,
+      LAYOUT_INSET
+    );
+
+    expect(layout.activations).toEqual([
+      { actorId: 'bob', h: 32, w: 12, x: 478, y: 264 },
+    ]);
+  });
+
+  it('steps nested activations of one actor right by depth', () => {
+    const layout = layoutSequence(
+      sequenceOf(
+        'sequence\nactivate Bob\nactivate Bob\nAlice -> Bob: hello\ndeactivate Bob\ndeactivate Bob'
+      ),
+      FRAME,
+      LAYOUT_INSET
+    );
+
+    // Bob is declared by the first activate, so he leads the row.
+    expect(layout.activations).toEqual([
+      { actorId: 'bob', h: 32, w: 12, x: 198, y: 200 },
+      { actorId: 'bob', h: 32, w: 12, x: 202, y: 200 },
+    ]);
+  });
+
+  it('runs an unmatched activate to the tail, and ignores an unmatched deactivate', () => {
+    const open = layoutSequence(
+      sequenceOf('sequence\nAlice -> Bob: hello\nactivate Bob'),
+      FRAME,
+      LAYOUT_INSET
+    );
+    const stray = layoutSequence(
+      sequenceOf('sequence\ndeactivate Bob\nAlice -> Bob: hello'),
+      FRAME,
+      LAYOUT_INSET
+    );
+
+    expect(open.activations).toEqual([
+      { actorId: 'bob', h: 72, w: 12, x: 478, y: 176 },
+    ]);
+    expect(stray.activations).toEqual([]);
+  });
+
+  it('places notes left, right, over one and over a pair, each on its own row', () => {
+    const layout = layoutSequence(
+      sequenceOf(
+        'sequence\nAlice -> Bob: hello\nnote left of Alice: ping\nnote right of Bob: pong\nnote over Alice, Bob: both\nnote over Bob: solo\nBob -> Alice: reply'
+      ),
+      FRAME,
+      LAYOUT_INSET
+    );
+
+    expect(layout.notes.map(({ h, w, x, y }) => ({ h, w, x, y }))).toEqual([
+      { h: 56, w: 160, x: 108, y: 264 },
+      { h: 56, w: 160, x: 496, y: 328 },
+      { h: 56, w: 440, x: 124, y: 392 },
+      { h: 56, w: 160, x: 404, y: 456 },
+    ]);
+    expect(layout.notes.map((placement) => placement.note.text)).toEqual([
+      'ping',
+      'pong',
+      'both',
+      'solo',
+    ]);
+    expect(layout.messages.map((message) => message.y)).toEqual([200, 520]);
+  });
+
+  it('gives a self-message a row like any other', () => {
+    const layout = layoutSequence(
+      sequenceOf('sequence\nAlice -> Alice: self\nAlice -> Bob: hello'),
+      FRAME,
+      LAYOUT_INSET
+    );
+
+    expect(layout.messages).toEqual([
+      { from: 'alice', index: 0, to: 'alice', x1: 204, x2: 204, y: 200 },
+      { from: 'alice', index: 1, to: 'bob', x1: 204, x2: 484, y: 264 },
+    ]);
+    expect(layout.contentBottom).toBe(264);
+  });
+
+  it('drops the lifeline tail to the participant row when there are no messages', () => {
+    const layout = layoutSequence(
+      sequenceOf('sequence\nactor Alice'),
+      FRAME,
+      LAYOUT_INSET
+    );
+
+    expect(layout.contentBottom).toBe(168);
+    expect(layout.tailY).toBe(216);
+    expect(layout.messages).toEqual([]);
+  });
+});

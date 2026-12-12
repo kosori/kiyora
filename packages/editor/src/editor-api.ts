@@ -20,7 +20,11 @@ import type { NavigationDirection } from './navigation';
 import type { ImagePlacement, Placement } from './placement';
 import type { Restyle } from './restyle';
 import type { Selection } from './selection';
-import type { SourceApply } from './source-commands';
+import type {
+  SourceApplyOptions,
+  SourceGenerateOptions,
+  SourceOutcome,
+} from './source-commands';
 import type { Gesture, PresentState, View } from './state';
 import type { Tool } from './tools';
 
@@ -117,12 +121,30 @@ export type Editor = {
    * A stale frame is left exactly as it was unless `force` is set, and the
    * result says so, so a caller can ask before discarding a hand edit. Shapes
    * inside the frame that the Source did not generate always survive.
+   *
+   * A `measure` in the options widens graph nodes to fit their labels
+   * (widen-only, capped); without one they take the default box.
    */
   applySource: (
     frameId: string,
     text: string,
-    options?: { force?: boolean }
-  ) => SourceApply;
+    options?: SourceApplyOptions
+  ) => SourceOutcome;
+  /**
+   * Generates diagram source into a new frame of its own: to the right of
+   * everything the board holds, or at the centre of `viewport` when the board
+   * is empty. The frame is born fitted around what it stamps, the text is
+   * stored on it, and the frame is left selected and revealed. One call is one
+   * gesture, so one undo takes the frame and its shapes back. A text that
+   * stamps nothing is `rejected` with zero counts, and no frame is born.
+   *
+   * A `measure` in the options widens graph nodes to fit their labels
+   * (widen-only, capped); without one they take the default box.
+   */
+  generateSource: (
+    text: string,
+    options?: SourceGenerateOptions
+  ) => SourceOutcome;
   /**
    * Opens the label edit's transaction, so every write between this and
    * `endTextEdit` is one gesture and one history entry. Joins one already open —
@@ -300,8 +322,8 @@ export type Editor = {
   getPresent: () => PresentState;
   /** Subscribes to presentation changes. Returns the unsubscribe. */
   subscribePresent: (listener: () => void) => () => void;
-  /** Starts presenting at the first slide presenting plays. Does nothing with none. */
-  startPresent: () => void;
+  /** Starts presenting at `index` among the slides presenting plays. Does nothing with none. */
+  startPresent: (index?: number) => void;
   /** Leaves presenting and returns to editing. Changes nothing on the board. */
   stopPresent: () => void;
   /** Advances one slide, clamped at the last, so a held key cannot run off the deck. */

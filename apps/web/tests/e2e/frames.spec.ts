@@ -175,7 +175,7 @@ test('a frame holds a shape drawn inside it, and dragging the frame carries it',
 
   await expect(framePath).toHaveAttribute(
     'd',
-    'M 100 100 L 500 100 L 500 400 L 100 400 Z'
+    roundedRectPath(100, 100, 400, 300)
   );
   await expect(memberPath).toHaveAttribute(
     'd',
@@ -186,7 +186,7 @@ test('a frame holds a shape drawn inside it, and dragging the frame carries it',
 
   await expect(framePath).toHaveAttribute(
     'd',
-    'M 144 144 L 544 144 L 544 444 L 144 444 Z'
+    roundedRectPath(144, 144, 400, 300)
   );
   await expect(memberPath).toHaveAttribute(
     'd',
@@ -205,14 +205,14 @@ test('a frame keeps the box it was authored with when a shape lands inside it', 
   const framePath = paths(page).nth(1);
   await expect(framePath).toHaveAttribute(
     'd',
-    'M 100 100 L 500 100 L 500 400 L 100 400 Z'
+    roundedRectPath(100, 100, 400, 300)
   );
 
   await drawRectangle(page, box, { h: 50, w: 100, x: 150, y: 150 });
 
   await expect(framePath).toHaveAttribute(
     'd',
-    'M 100 100 L 500 100 L 500 400 L 100 400 Z'
+    roundedRectPath(100, 100, 400, 300)
   );
 });
 

@@ -104,12 +104,12 @@ describe('projecting connectors to SVG', () => {
     );
     const inks = paths(svg);
 
-    expect(inks).toHaveLength(4);
+    expect(inks).toHaveLength(5);
     expect(inks.some((path) => /stroke="#1e1e1e"/.test(path))).toBe(true);
     expect(inks.filter((path) => /fill="#1e1e1e"/.test(path))).toHaveLength(1);
   });
 
-  it('draws the route once: the line and its head, with no second layer over them', () => {
+  it('draws the route once: the line, the label chip and its head', () => {
     const source = board([
       rectangle('left', 0, 0),
       rectangle('right', 300, 40),
@@ -120,8 +120,11 @@ describe('projecting connectors to SVG', () => {
     );
     const svg = projectBoard(source, light);
 
-    expect(node?.paths).toHaveLength(2);
-    expect(svg.match(/<path /g)).toHaveLength(4);
+    expect(node?.paths).toHaveLength(3);
+    expect(svg.match(/<path /g)).toHaveLength(5);
+    expect(svg.indexOf('fill="#ffffff"')).toBeLessThan(
+      svg.indexOf('fill="#1e1e1e"')
+    );
   });
 
   it('draws the label as visible text, never the invisible `none`', () => {
@@ -137,6 +140,8 @@ describe('projecting connectors to SVG', () => {
     expect(svg).toMatch(/<text[^>]*fill="#1e1e1e"/);
     expect(svg).toContain('>flows<');
     expect(svg).not.toMatch(/<text[^>]*fill="none"/);
+    expect(svg).toContain('fill="#ffffff"');
+    expect(svg.indexOf('fill="#ffffff"')).toBeLessThan(svg.indexOf('<text'));
   });
 
   it('re-routes from the board when a bound shape moves, with no repair pass', () => {

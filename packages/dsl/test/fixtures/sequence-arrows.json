@@ -1,0 +1,114 @@
+{
+  "diagnostics": [],
+  "diagram": {
+    "actors": [
+      {
+        "id": "a",
+        "label": "A",
+        "span": {
+          "end": {
+            "column": 12,
+            "line": 2
+          },
+          "start": {
+            "column": 1,
+            "line": 2
+          }
+        }
+      },
+      {
+        "id": "b",
+        "label": "B",
+        "span": {
+          "end": {
+            "column": 12,
+            "line": 2
+          },
+          "start": {
+            "column": 1,
+            "line": 2
+          }
+        }
+      },
+      {
+        "id": "c",
+        "label": "C",
+        "span": {
+          "end": {
+            "column": 18,
+            "line": 4
+          },
+          "start": {
+            "column": 1,
+            "line": 4
+          }
+        }
+      }
+    ],
+    "kind": "sequence",
+    "messages": [
+      {
+        "from": "b",
+        "span": {
+          "end": {
+            "column": 12,
+            "line": 2
+          },
+          "start": {
+            "column": 1,
+            "line": 2
+          }
+        },
+        "to": "a",
+        "label": "pull"
+      },
+      {
+        "from": "a",
+        "span": {
+          "end": {
+            "column": 13,
+            "line": 3
+          },
+          "start": {
+            "column": 1,
+            "line": 3
+          }
+        },
+        "to": "b",
+        "label": "sync",
+        "bidirectional": true
+      },
+      {
+        "from": "a",
+        "span": {
+          "end": {
+            "column": 18,
+            "line": 4
+          },
+          "start": {
+            "column": 1,
+            "line": 4
+          }
+        },
+        "to": "b",
+        "label": "multi"
+      },
+      {
+        "from": "b",
+        "span": {
+          "end": {
+            "column": 18,
+            "line": 4
+          },
+          "start": {
+            "column": 1,
+            "line": 4
+          }
+        },
+        "to": "c",
+        "label": "multi"
+      }
+    ],
+    "title": ""
+  }
+}

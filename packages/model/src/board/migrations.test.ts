@@ -68,6 +68,17 @@ describe('the migration chain', () => {
     }
   });
 
+  it('lifts a board saved one version ago to a board this code can read', () => {
+    const lifted = migratePayload(fixture(SCHEMA_VERSION - 1));
+
+    expect(lifted.status).toBe('migrated');
+    if (lifted.status !== 'migrated') {
+      throw new Error('expected a migration');
+    }
+    expect(lifted.from).toBe(SCHEMA_VERSION - 1);
+    expect(parseBoard(lifted.payload).schemaVersion).toBe(SCHEMA_VERSION);
+  });
+
   it('leaves the last fixture a board this code can read', () => {
     expect(() => parseBoard(fixture(SCHEMA_VERSION))).not.toThrow();
   });
@@ -102,7 +113,7 @@ describe('the migration chain', () => {
     expect(frame).not.toHaveProperty('source');
   });
 
-  it('stamps an older board to the icon version without rewriting a shape', () => {
+  it('stamps an older board to the current version without rewriting a shape', () => {
     const before = fixture(SCHEMA_VERSION - 1) as Record<string, unknown>;
     const lifted = migratePayload(before);
 

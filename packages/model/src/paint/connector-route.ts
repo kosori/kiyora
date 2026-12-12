@@ -23,6 +23,17 @@ const dedupe = (points: Point[]): Point[] =>
       point.y !== points[index - 1]?.y
   );
 
+/** How far a staircase steps out from its first end, in board units. */
+const STAIR_OUT = 48;
+
+const staircasePoints = ({ from, to }: ResolvedConnector): Point[] =>
+  dedupe([
+    from.point,
+    { x: from.point.x + STAIR_OUT, y: from.point.y },
+    { x: from.point.x + STAIR_OUT, y: to.point.y },
+    to.point,
+  ]);
+
 const elbowPoints = ({ from, to }: ResolvedConnector): Point[] => {
   const dx = to.point.x - from.point.x;
   const dy = to.point.y - from.point.y;
@@ -93,8 +104,28 @@ export const connectorPoints = (
   if (route === 'straight') {
     return [ends.from.point, ends.to.point];
   }
-  return route === 'elbow' ? elbowPoints(ends) : sampleCurve(ends);
+  if (route === 'elbow') {
+    return elbowPoints(ends);
+  }
+  if (route === 'staircase') {
+    return staircasePoints(ends);
+  }
+  return sampleCurve(ends);
 };
+
+/** The length a route travels, summed over the points it passes through. */
+export const routeLength = (points: readonly Point[]): number =>
+  points.reduce(
+    (sum, point, index) =>
+      index === 0
+        ? sum
+        : sum +
+          Math.hypot(
+            point.x - (points[index - 1]?.x ?? point.x),
+            point.y - (points[index - 1]?.y ?? point.y)
+          ),
+    0
+  );
 
 /** The `d` a route draws between its ends. */
 export const connectorPath = (
@@ -138,6 +169,17 @@ const pointAlong = (points: readonly Point[], at: number): Point => {
   return points.at(-1) ?? { x: 0, y: 0 };
 };
 
+const midpointOf = (points: readonly Point[]): Point => pointAlong(points, 0.5);
+
+/** The point on a connector's route at its middle, on the line itself. */
+export const connectorRouteMidpoint = (
+  connector: ConnectorShape,
+  shapes: readonly Shape[]
+): Point =>
+  midpointOf(
+    connectorPoints(connector.route, resolveConnector(connector, shapes))
+  );
+
 /** The point a connector's label sits at: the middle of its route, lifted clear. */
 export const connectorLabelPoint = (
   connector: ConnectorShape,
@@ -145,7 +187,7 @@ export const connectorLabelPoint = (
 ): Point => {
   const ends = resolveConnector(connector, shapes);
   const points = connectorPoints(connector.route, ends);
-  const middle = pointAlong(points, 0.5);
+  const middle = midpointOf(points);
   const before = pointAlong(points, 0.49);
   const tangent = { x: middle.x - before.x, y: middle.y - before.y };
   const length = Math.hypot(tangent.x, tangent.y) || 1;

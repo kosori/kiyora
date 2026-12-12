@@ -2,12 +2,14 @@
 
 import {
   type CommandHost,
+  type ContextMenuHit,
   isInkTool,
   type Point,
   revealCamera,
   selectionBounds,
   shapeAt,
   toWorld,
+  type Viewport,
   visibleBounds,
 } from '@kiyora/editor';
 import { useBoard, useEditor, useSelection } from '@kiyora/editor/react';
@@ -46,6 +48,8 @@ type Props = {
   onOpenDeck: () => void;
   onOpenCode: () => void;
   onImportFile: () => void;
+  onEditAsCode: (frameId: string) => void;
+  onViewportChange?: (viewport: Viewport) => void;
 };
 
 /**
@@ -69,8 +73,8 @@ type Props = {
  * every other coordinate, so `apps/web` never wraps or places a word itself. A
  * double click on a shape opens the label overlay here, on the canvas.
  *
- * A right-click on a shape opens the selection's context menu at the pointer;
- * on empty canvas it opens nothing. Its listener sits on the canvas itself, so
+ * A right-click opens a context menu at the pointer for whatever it hits — a
+ * shape, a locked shape, a frame, or empty canvas. Its listener sits on the canvas itself, so
  * chrome around the board keeps its own menu. The menu is display state beside
  * the canvas, so neither it nor the selection it reads can reach the document.
  *
@@ -88,6 +92,8 @@ export const BoardCanvas = ({
   onOpenDeck,
   onOpenCode,
   onImportFile,
+  onEditAsCode,
+  onViewportChange,
 }: Props) => {
   const board = useBoard();
   const editor = useEditor();
@@ -98,7 +104,11 @@ export const BoardCanvas = ({
     id: string;
   } | null>(null);
   const [finding, setFinding] = useState(false);
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<{
+    hit: ContextMenuHit;
+    x: number;
+    y: number;
+  } | null>(null);
   const [palette, setPalette] = useState(false);
   const openEditor = useCallback((shape: Shape, point: Point) => {
     if (shape.kind !== 'data-table') {
@@ -127,7 +137,9 @@ export const BoardCanvas = ({
     openFind,
     showPalette,
     copyPng,
-    surface.ref
+    surface.ref,
+    onImportFile,
+    onEditAsCode
   );
 
   /**
@@ -149,6 +161,11 @@ export const BoardCanvas = ({
       revealCamera(editor.getView().camera, surface.viewport, bounds)
     );
   }, [board, editor, selection, surface.view.navigating, surface.viewport]);
+
+  /** Reports the canvas's measured size upward, so a generation can land at its centre. */
+  useEffect(() => {
+    onViewportChange?.(surface.viewport);
+  }, [onViewportChange, surface.viewport]);
 
   /** Navigation belongs to the canvas, so focus leaving it leaves the mode. */
   useEffect(() => {
@@ -175,11 +192,21 @@ export const BoardCanvas = ({
         }
       },
       copyPng,
+      onEditAsCode,
+      openFile: onImportFile,
       openFind,
       showPalette,
       showShortcuts: onShowShortcuts,
     }),
-    [copyPng, onShowShortcuts, openFind, showPalette, surface.intent]
+    [
+      copyPng,
+      onEditAsCode,
+      onImportFile,
+      onShowShortcuts,
+      openFind,
+      showPalette,
+      surface.intent,
+    ]
   );
 
   const openContextMenu = useCallback(
@@ -187,14 +214,31 @@ export const BoardCanvas = ({
       event.preventDefault();
       const box = element.getBoundingClientRect();
       const at = { x: event.clientX - box.left, y: event.clientY - box.top };
-      const hit = shapeAt(board.shapes, toWorld(camera, at), true);
-      if (hit === null) {
-        return;
+      const shape = shapeAt(board.shapes, toWorld(camera, at), true);
+      if (shape !== null && !editor.getSelection().includes(shape.id)) {
+        editor.setSelection([shape.id]);
       }
-      if (!editor.getSelection().includes(hit.id)) {
-        editor.setSelection([hit.id]);
+      const owner =
+        shape === null
+          ? undefined
+          : board.shapes.find(
+              (candidate) =>
+                candidate.kind === 'frame' &&
+                candidate.source?.generatedIds.includes(shape.id)
+            );
+      let hit: ContextMenuHit = { kind: 'shape' };
+      if (shape === null) {
+        hit = { kind: 'empty' };
+      } else if (shape.locked) {
+        hit = { kind: 'locked' };
+      } else if (shape.kind === 'frame') {
+        hit = { frameId: shape.id, kind: 'frame' };
+      } else if (owner !== undefined) {
+        hit = { frameId: owner.id, kind: 'generated' };
+      } else if (shape.kind === 'connector') {
+        hit = { kind: 'connector' };
       }
-      setMenu(at);
+      setMenu({ ...at, hit });
     },
     [board.shapes, camera, editor]
   );
@@ -274,7 +318,12 @@ export const BoardCanvas = ({
         </svg>
         <ResizeRefusal />
         {menu === null ? null : (
-          <ContextMenu at={menu} host={paletteHost} onClose={closeMenu} />
+          <ContextMenu
+            at={menu}
+            hit={menu.hit}
+            host={paletteHost}
+            onClose={closeMenu}
+          />
         )}
         {finding ? (
           <FindBox onClose={closeFind} viewport={surface.viewport} />

@@ -121,6 +121,24 @@ describe('findConnector', () => {
 		});
 	});
 
+	test('prefers the longest token at an index regardless of list order', () => {
+		const shuffled = ['--', '..', '>', '-->', '..>', '--|>'];
+		expect(findConnector('A --> B', shuffled)).toEqual({
+			index: 2,
+			token: '-->',
+		});
+		expect(findConnector('A --|> B', shuffled)).toEqual({
+			index: 2,
+			token: '--|>',
+		});
+		expect(findConnector('A ..> B', shuffled)).toEqual({
+			index: 2,
+			token: '..>',
+		});
+		expect(findConnector('A > B', shuffled)).toEqual({ index: 2, token: '>' });
+		expect(findConnector('A>B', shuffled)).toBeNull();
+	});
+
 	test('requires surrounding spaces for the bare > token only', () => {
 		expect(findConnector('A > B', ARROWS)).toEqual({ index: 2, token: '>' });
 		expect(findConnector('A>B', ARROWS)).toBeNull();
@@ -166,6 +184,16 @@ describe('scanHops', () => {
 
 	test('returns null when the source has no connector', () => {
 		expect(scanHops('Cache [cylinder]', ARROWS)).toBeNull();
+	});
+
+	test('prefers the longest token at an index regardless of list order', () => {
+		expect(scanHops('A --> B ..> C', ['--', '..', '-->', '..>'])).toEqual({
+			first: 'A ',
+			hops: [
+				{ segment: ' B ', start: 5, token: '-->' },
+				{ segment: ' C', start: 11, token: '..>' },
+			],
+		});
 	});
 });
 

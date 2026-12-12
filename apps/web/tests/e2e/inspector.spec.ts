@@ -193,10 +193,10 @@ test('a change reaches the whole selection, not just the shape under the pointer
 
   await expect(starterShape(page)).toHaveAttribute(
     'fill',
-    'rgba(224, 49, 49, 0.2)'
+    'rgba(224, 49, 49, 0.35)'
   );
   await expect(secondShape(page)).toHaveAttribute(
     'fill',
-    'rgba(224, 49, 49, 0.2)'
+    'rgba(224, 49, 49, 0.35)'
   );
 });

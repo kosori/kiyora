@@ -6,7 +6,7 @@ export type Present = {
   getState: () => PresentState;
   next: () => void;
   previous: () => void;
-  start: () => void;
+  start: (index?: number) => void;
   stop: () => void;
   subscribe: (listener: () => void) => () => void;
   toggleNotes: () => void;
@@ -59,11 +59,17 @@ export const createPresent = (board: () => Board): Present => {
         publish({ ...state, index });
       }
     },
-    start: () => {
-      if (presentedSlides(board()).length === 0) {
+    start: (index = 0) => {
+      const { length } = presentedSlides(board());
+      if (length === 0) {
         return;
       }
-      publish({ active: true, index: 0, notes: true, timer: true });
+      publish({
+        active: true,
+        index: Math.max(0, Math.min(index, length - 1)),
+        notes: true,
+        timer: true,
+      });
     },
     stop: () => {
       if (!state.active) {

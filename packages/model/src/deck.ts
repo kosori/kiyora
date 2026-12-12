@@ -1,6 +1,6 @@
+import { remapShapeReferences } from './board/remap';
 import type { Board, FrameShape, Shape, Slide } from './board/schema';
-import type { Style } from './board/shape-base';
-
+import { frameStampStyle, type Style } from './board/shape-base';
 import { DEFAULT_TEXT_STYLE } from './text/style';
 
 /**
@@ -280,8 +280,10 @@ export const deleteSlide = (board: Board, frameId: string): Board => {
 /**
  * Duplicates the slide for `frameId`: a fresh frame with its own members, the
  * same notes, placed clear of the original and inserted right after it. Shape
- * ids are minted fresh, and every member's `parentId` is remapped to the copy's
- * frame, so the two slides are independent.
+ * ids are minted fresh, every member's `parentId` is remapped to the copy's
+ * frame, connector ends rebind to the copies, and a sourced frame's
+ * `generatedIds` name the copied shapes — so the two slides are independent,
+ * and applying the copy's source can never replace the original's shapes.
  */
 export const duplicateSlide = (board: Board, frameId: string): Board => {
   const index = board.deck.findIndex((slide) => slide.frameId === frameId);
@@ -308,16 +310,21 @@ export const duplicateSlide = (board: Board, frameId: string): Board => {
   const dy = origin.y - source.y;
   const copies: Shape[] = board.shapes
     .filter((shape) => subtree.has(shape.id))
-    .map((shape) => ({
-      ...shape,
-      id: remap.get(shape.id) ?? shape.id,
-      parentId:
-        shape.parentId === null
-          ? null
-          : (remap.get(shape.parentId) ?? shape.parentId),
-      x: shape.x + dx,
-      y: shape.y + dy,
-    }));
+    .map((shape) =>
+      remapShapeReferences(
+        {
+          ...shape,
+          id: remap.get(shape.id) ?? shape.id,
+          parentId:
+            shape.parentId === null
+              ? null
+              : (remap.get(shape.parentId) ?? shape.parentId),
+          x: shape.x + dx,
+          y: shape.y + dy,
+        },
+        remap
+      )
+    );
 
   const deck = [...board.deck];
   deck.splice(index + 1, 0, {
@@ -352,7 +359,7 @@ export const insertTemplateSlide = (
     opacity: 1,
     parentId: null,
     rotation: 0,
-    style,
+    style: frameStampStyle(style),
     variant: 'plain',
     w: template.frame.w,
     x: origin.x,

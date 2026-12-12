@@ -48,7 +48,9 @@ export const useShortcuts = (
   onOpenFind: () => void,
   onShowPalette: () => void,
   copyPng: () => void,
-  canvas: RefObject<SVGSVGElement | null>
+  canvas: RefObject<SVGSVGElement | null>,
+  onOpenFile: () => void,
+  onEditAsCode: (frameId: string) => void
 ): void => {
   const editor = useEditor();
 
@@ -56,6 +58,8 @@ export const useShortcuts = (
     const host: CommandHost = {
       camera: camera.run,
       copyPng,
+      onEditAsCode,
+      openFile: onOpenFile,
       openFind: onOpenFind,
       showPalette: onShowPalette,
       showShortcuts: onShowShortcuts,
@@ -134,6 +138,8 @@ export const useShortcuts = (
     canvas,
     copyPng,
     editor,
+    onEditAsCode,
+    onOpenFile,
     onOpenFind,
     onShowPalette,
     onShowShortcuts,

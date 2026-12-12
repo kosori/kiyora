@@ -1,7 +1,7 @@
 import { parseAttrs } from './attributes';
 import { splitTrailingAttrs, stripComment, unquote } from './scan';
 import type { Diagnostic, MindMapBranch, ParseResult } from './types';
-import { slugify } from './vocab';
+import { slugify, uniqueId } from './vocab';
 
 const BRACKET_DELIMITER_OFFSET = 2;
 
@@ -75,6 +75,21 @@ export function parseMindmap(
 			continue;
 		}
 
+		// `font-size:` is honoured only in the graph family upstream; here it is
+		// consumed with that warning, before a bare line could take it as the
+		// central node. `spine:`/`fit` lines need no handling: as bare mindmap
+		// lines they are ignored like any other once a central node stands.
+		if (/^font-size\s*:/i.test(trimmedLine)) {
+			diagnostics.push({
+				code: 'attribute-ignored',
+				message:
+					"font-size: isn't supported in mindmap diagrams; ignored",
+				severity: 'warning',
+				span: createSpan(lineNo, 1, trimmedLine.length),
+			});
+			continue;
+		}
+
 		const meta = /^(title|central|root|center)(?:\s*:\s*|\s+)(.*)$/i.exec(
 			trimmedLine
 		);
@@ -82,7 +97,14 @@ export function parseMindmap(
 			const key = meta[1].toLowerCase();
 			const rawVal = meta[2].trim();
 			if (key === 'title') {
-				if (!title) {
+				if (title) {
+					diagnostics.push({
+						code: 'attribute-ignored',
+						message: 'duplicate title ignored',
+						severity: 'warning',
+						span: createSpan(lineNo, 1, trimmedLine.length),
+					});
+				} else {
 					title = unquote(rawVal);
 				}
 				continue;
@@ -153,6 +175,7 @@ export function parseMindmap(
 	};
 
 	let branchId = 0;
+	const usedIds = new Set([root.id]);
 	const stack: { children: MindMapBranch[]; indent: number }[] = [];
 	stack.push({ children: root.children, indent: -1 });
 
@@ -162,7 +185,7 @@ export function parseMindmap(
 			children: [],
 			color: branchItem.attrs.color,
 			fill: branchItem.attrs.fill,
-			id: slugify(branchItem.label) || `b${branchId}`,
+			id: uniqueId(slugify(branchItem.label) || `b${branchId}`, usedIds),
 			label: branchItem.label,
 			span: createSpan(
 				branchItem.span.line,

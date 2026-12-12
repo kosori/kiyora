@@ -78,8 +78,11 @@ export type Binding = {
  */
 export const KEY_ALIASES: Readonly<Record<string, string>> = {
   _: '-',
+  '!': '1',
+  ')': '0',
   '{': '[',
   '}': ']',
+  '@': '2',
   '+': '=',
 };
 

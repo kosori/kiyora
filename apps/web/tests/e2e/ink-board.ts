@@ -6,6 +6,8 @@
  * the first view shows only a corner of the board.
  */
 
+import { SCHEMA_VERSION } from '@kiyora/model';
+
 /** The number of strokes the fixture carries. */
 export const STROKE_COUNT = 300;
 
@@ -69,7 +71,7 @@ export const boardOfManyStrokes = (): BoardJson => {
     createdAt: 1_700_000_000_000,
     deck: [],
     id: 'many-strokes',
-    schemaVersion: 3,
+    schemaVersion: SCHEMA_VERSION,
     settings: { theme: 'light' },
     shapes,
     title: 'Many strokes',

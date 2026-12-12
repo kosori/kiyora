@@ -56,6 +56,8 @@ const recordingHost = (): { calls: string[]; host: CommandHost } => {
     host: {
       camera: (action, phase) => calls.push(`${action}:${phase}`),
       copyPng: () => calls.push('copy-png'),
+      onEditAsCode: (frameId) => calls.push(`edit-as-code:${frameId}`),
+      openFile: () => calls.push('open-file'),
       openFind: () => calls.push('find'),
       showPalette: () => calls.push('palette'),
       showShortcuts: () => calls.push('shortcuts'),

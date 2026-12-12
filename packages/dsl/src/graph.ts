@@ -70,6 +70,13 @@ const STATEMACHINE_END_KEYWORDS = ['end', 'final', 'stop', 'done'] as const;
 const BRACKET_CONTENT_OFFSET = 2; // +1 to advance past '[', +1 for 1-based column offset
 
 /**
+ * The `font-size:` range Kiyora accepts: an out-of-range value is clamped into
+ * it with a warning, never silently dropped or let through at face value.
+ */
+const FONT_SIZE_MIN = 10;
+const FONT_SIZE_MAX = 40;
+
+/**
  * Split trailing attribute block off a node statement or endpoint, protecting
  * the statemachine `[*]` start/end state syntax from being treated as a bare
  * attribute block.
@@ -84,11 +91,13 @@ function splitNodeAttrs(
 	return splitTrailingAttrs(source);
 }
 type GraphState = {
+	arrows?: 'curved' | 'elbow' | 'straight';
 	defaultFill?: 'pastel' | 'bold' | 'outline';
 	diagnostics: Diagnostic[];
 	direction?: 'right' | 'down' | 'left' | 'up';
 	edges: Edge[];
 	family: Family | null;
+	fontSize?: number;
 	groupByKey: Map<string, string>;
 	groups: Group[];
 	icons?: 'badge' | 'inside';
@@ -97,6 +106,8 @@ type GraphState = {
 	legend: LegendEntry[];
 	nodeByKey: Map<string, string>;
 	nodes: Node[];
+	spineNames?: string[];
+	spineSpan?: Span;
 	title: string;
 	usedIds: Set<string>;
 };
@@ -311,6 +322,86 @@ function detectFamily(
 	return { family: null, skipLine: false };
 }
 
+/** Warn that a second title was consumed and ignored: the first title wins. */
+function pushDuplicateTitle(state: GraphState, span: Span): void {
+	state.diagnostics.push({
+		code: 'attribute-ignored',
+		message: 'duplicate title ignored',
+		severity: 'warning',
+		span,
+	});
+}
+
+/**
+ * Set the diagram's label size from a `font-size:` value. A non-numeric value
+ * warns (`unknown-attribute`) and is ignored; a numeric one outside 10..40 is
+ * clamped into range with an `attribute-ignored` warning naming the claim.
+ */
+function applyFontSize(state: GraphState, value: string, span: Span): void {
+	const trimmed = value.trim();
+	const size = Number.parseFloat(trimmed);
+	if (!Number.isFinite(size)) {
+		state.diagnostics.push({
+			code: 'unknown-attribute',
+			message: `font-size "${trimmed}" is not a number`,
+			severity: 'warning',
+			span,
+		});
+		return;
+	}
+	const clamped = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, size));
+	if (clamped !== size) {
+		state.diagnostics.push({
+			code: 'attribute-ignored',
+			message: `font-size ${size} is out of range ${FONT_SIZE_MIN}..${FONT_SIZE_MAX}; clamped to ${clamped}`,
+			severity: 'warning',
+			span,
+		});
+	}
+	state.fontSize = clamped;
+}
+
+/**
+ * The node names a `spine:` value chains, in chain order: the leading segment
+ * and one segment per connector, each one name (its trailing attrs dropped).
+ * A value with no connector names a one-node spine.
+ */
+function spineNamesOf(value: string): string[] {
+	const names: string[] = [];
+	const take = (segment: string): void => {
+		const { rest } = splitNodeAttrs(null, segment);
+		const { name } = parseName(rest.trim());
+		if (name) {
+			names.push(name);
+		}
+	};
+	const hops = scanHops(value, ARROWS);
+	if (hops === null) {
+		take(value);
+		return names;
+	}
+	take(hops.first);
+	for (const hop of hops.hops) {
+		take(hop.segment);
+	}
+	return names;
+}
+
+/** Set the diagram's arrow route from an `arrows` value, warning on an unknown one. */
+function applyArrows(state: GraphState, value: string, span: Span): void {
+	const v = value.trim().toLowerCase();
+	if (v === 'straight' || v === 'elbow' || v === 'curved') {
+		state.arrows = v;
+		return;
+	}
+	state.diagnostics.push({
+		code: 'unknown-attribute',
+		message: `arrows "${value.trim()}" is not supported (straight, elbow, curved)`,
+		severity: 'warning',
+		span,
+	});
+}
+
 /**
  * Consume a directive line, returning true when the line was a directive.
  * Directives follow the reference precedence: legend rows while inside a
@@ -390,8 +481,17 @@ function consumeDirective(
 		return true;
 	}
 	const titleWord = /^title\s+(\S.*)$/i.exec(line);
-	if (titleWord && !state.title) {
-		state.title = unquote(titleWord[1]?.trim() ?? '');
+	if (titleWord) {
+		if (state.title) {
+			pushDuplicateTitle(state, span);
+		} else {
+			state.title = unquote(titleWord[1]?.trim() ?? '');
+		}
+		return true;
+	}
+	const arrowsWord = /^arrows\s+(\S+)$/i.exec(line);
+	if (arrowsWord) {
+		applyArrows(state, arrowsWord[1] ?? '', span);
 		return true;
 	}
 	const colorMode = /^colormode\b\s*:?\s*(.*)$/i.exec(line);
@@ -410,12 +510,75 @@ function consumeDirective(
 		}
 		return true;
 	}
-	const keyed = /^(title|direction|icons)\s*:\s*(.+)$/i.exec(line);
+	// Word forms of the keyed `font-size:`/`spine:`/`fit` directives. Upstream
+	// the word forms of `font-size` and `spine` fall through to junk nodes; a
+	// junk node is a silent invention, so Kiyora deliberately warn-drops the
+	// line instead — a deliberate honesty divergence from Koboyo (ADR-0015 A9).
+	const fontSizeWord = /^(font-size|fontsize)\s+(\S.*)$/i.exec(line);
+	if (fontSizeWord) {
+		state.diagnostics.push({
+			code: 'attribute-ignored',
+			message: 'font-size needs a colon; word form ignored',
+			severity: 'warning',
+			span,
+		});
+		return true;
+	}
+	const spineWord = /^spine\s+(\S.*)$/i.exec(line);
+	if (spineWord) {
+		state.diagnostics.push({
+			code: 'attribute-ignored',
+			message: 'spine needs a colon; word form ignored',
+			severity: 'warning',
+			span,
+		});
+		return true;
+	}
+	const fitWord = /^fit\s+(\S.*)$/i.exec(line);
+	if (fitWord) {
+		state.diagnostics.push({
+			code: 'attribute-ignored',
+			message: "fit isn't drawn yet",
+			severity: 'warning',
+			span,
+		});
+		return true;
+	}
+	// Only the hyphenated keyed spelling is honoured upstream; `fontsize:` is
+	// left to fall through like any other unrecognized line.
+	const fontSizeKeyed = /^font-size\s*:\s*(.+)$/i.exec(line);
+	if (fontSizeKeyed) {
+		applyFontSize(state, fontSizeKeyed[1] ?? '', span);
+		return true;
+	}
+	const spineKeyed = /^spine\s*:\s*(.+)$/i.exec(line);
+	if (spineKeyed) {
+		state.spineNames = spineNamesOf(spineKeyed[1] ?? '');
+		state.spineSpan = span;
+		return true;
+	}
+	const fitKeyed = /^fit\s*:\s*(.+)$/i.exec(line);
+	if (fitKeyed) {
+		state.diagnostics.push({
+			code: 'attribute-ignored',
+			message: "fit isn't drawn yet",
+			severity: 'warning',
+			span,
+		});
+		return true;
+	}
+	const keyed = /^(title|direction|icons|arrows)\s*:\s*(.+)$/i.exec(line);
 	if (keyed) {
 		const key = (keyed[1] ?? '').toLowerCase();
 		const val = (keyed[2] ?? '').trim();
 		if (key === 'title') {
-			state.title = unquote(val);
+			if (state.title) {
+				pushDuplicateTitle(state, span);
+			} else {
+				state.title = unquote(val);
+			}
+		} else if (key === 'arrows') {
+			applyArrows(state, val, span);
 		} else if (key === 'direction') {
 			const v = val.toLowerCase();
 			if (['down', 'right', 'up', 'left'].includes(v)) {
@@ -453,19 +616,35 @@ function consumeDirective(
  * legend.
  */
 function buildDiagram(state: GraphState): {
+	arrows?: 'curved' | 'elbow' | 'straight';
 	direction?: 'right' | 'down' | 'left' | 'up';
 	edges: Edge[];
+	fontSize?: number;
 	groups: Group[];
 	icons?: 'badge' | 'inside';
 	kanban?: boolean;
 	kind: 'graph';
 	legend?: LegendEntry[];
 	nodes: Node[];
+	spine?: string[];
 	swimlanes?: boolean;
 	title: string;
 	variant?: 'orgchart' | 'statemachine';
 } {
 	const family = state.family ?? 'architecture';
+	// Spine names declare their nodes here, after every statement has had its
+	// say, so a spine naming only undeclared nodes still lays them out — in
+	// source order after the statements that declared theirs.
+	let spine: string[] | undefined;
+	if (state.spineNames !== undefined && state.spineNames.length > 0) {
+		const span = state.spineSpan ?? spanAt(1, 1, 0);
+		spine = state.spineNames.map((name) => {
+			const groupId = state.groupByKey.get(name.toLowerCase());
+			return groupId !== undefined
+				? groupId
+				: getOrCreateNode(state, name, {}, undefined, span);
+		});
+	}
 	const isBlock =
 		family === 'flowchart' || family === 'bpmn' || family === 'orgchart';
 	for (const node of state.nodes) {
@@ -513,14 +692,17 @@ function buildDiagram(state: GraphState): {
 		}
 	}
 	const diagram: {
+		arrows?: 'curved' | 'elbow' | 'straight';
 		direction?: 'right' | 'down' | 'left' | 'up';
 		edges: Edge[];
+		fontSize?: number;
 		groups: Group[];
 		icons?: 'badge' | 'inside';
 		kanban?: boolean;
 		kind: 'graph';
 		legend?: LegendEntry[];
 		nodes: Node[];
+		spine?: string[];
 		swimlanes?: boolean;
 		title: string;
 		variant?: 'orgchart' | 'statemachine';
@@ -532,6 +714,15 @@ function buildDiagram(state: GraphState): {
 		nodes: state.nodes,
 		title: state.title,
 	};
+	if (state.arrows) {
+		diagram.arrows = state.arrows;
+	}
+	if (state.fontSize !== undefined) {
+		diagram.fontSize = state.fontSize;
+	}
+	if (spine !== undefined) {
+		diagram.spine = spine;
+	}
 	if (state.icons) {
 		diagram.icons = state.icons;
 	}

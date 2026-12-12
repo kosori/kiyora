@@ -399,7 +399,7 @@ describe('the zen key', () => {
     expect(resolveKey({ key: '\\' })).toEqual({ kind: 'zen' });
     expect(
       shortcutReference(OTHER).find((row) => row.label === 'Zen mode')?.keys
-    ).toEqual(['\\']);
+    ).toEqual(['\\', 'Alt + Z']);
   });
 });
 

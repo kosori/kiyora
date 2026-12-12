@@ -2,9 +2,11 @@
 
 import {
   fitCamera,
+  focusCamera,
   type Point,
   panBy,
   resetCamera,
+  selectionBounds,
   stepZoom,
   type View,
   type Viewport,
@@ -134,6 +136,24 @@ export const useCameraSurface = (): CameraSurface => {
         if (phase === 'up') {
           return;
         }
+        if (action === 'fit') {
+          editor.setCamera(fitCamera(boardBounds(board), size.current));
+          return;
+        }
+        if (action === 'focus-selection') {
+          const bounds = selectionBounds(
+            editor.getBoard(),
+            editor.getSelection()
+          );
+          if (bounds !== null) {
+            editor.setCamera(focusCamera(bounds, size.current));
+          }
+          return;
+        }
+        if (action === 'reset') {
+          editor.setCamera(resetCamera(editor.getView().camera, size.current));
+          return;
+        }
         const anchor = hasPointer.current
           ? pointer.current
           : viewCentre(size.current);
@@ -146,7 +166,7 @@ export const useCameraSurface = (): CameraSurface => {
         );
       },
     }),
-    [editor]
+    [board, editor]
   );
 
   const onPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {

@@ -7,6 +7,7 @@ import {
   type Measurer,
   mapSource,
   type Paint,
+  paddedBounds,
   paintBoard,
   paintShape,
   parseBoard,
@@ -47,6 +48,10 @@ const named = (shapes: readonly Shape[], text: string): Shape => {
 
   return shape;
 };
+
+/** The shapes a source stamps into the fixture frame, measurer optional. */
+const stamp = (source: string, measure?: Measurer): readonly Shape[] =>
+  mapSource(source, frame(), style, board().shapes, { measure }).shapes;
 
 /** Every run of text a paint tree draws, in paint order. */
 const paintedWords = (paint: Paint): string[] => [
@@ -117,10 +122,15 @@ describe('mapping a source onto a frame', () => {
   it('turns one node into one figure inside the frame', () => {
     const result = mapSource('Box', frame(), style, board().shapes);
 
-    expect(result.shapes).toHaveLength(1);
+    expect(result.shapes).toHaveLength(2);
     const [figure] = result.shapes;
 
     expect(figure?.kind).toBe('rectangle');
+    expect(result.shapes[1]).toMatchObject({
+      kind: 'text',
+      parentId: 'frame-1',
+      text: 'Architecture',
+    });
     expect(figure?.parentId).toBe('frame-1');
     expect(figure?.text).toBe('Box');
     expect(figure?.x).toBeGreaterThan(100);
@@ -155,7 +165,9 @@ describe('mapping a source onto a frame', () => {
       style,
       board().shapes
     );
-    const figures = result.shapes.filter((shape) => shape.kind !== 'connector');
+    const figures = result.shapes.filter(
+      (shape) => shape.kind !== 'connector' && shape.kind !== 'text'
+    );
     const [a, b, c] = figures;
 
     expect(figures.map((shape) => shape.text)).toEqual(['A', 'B', 'C']);
@@ -210,19 +222,18 @@ describe('mapping a source onto a frame', () => {
     expect(result.diagnostics.length).toBeGreaterThan(0);
   });
 
-  it('resolves a node colour through the palette, snapping a CSS name', () => {
-    const [shape] = mapSource(
-      'Box [crimson, bold, rounded]',
-      frame(),
-      style,
-      board().shapes
-    ).shapes;
+  it('resolves node colour and fill tokens over the base style', () => {
+    const outline = { ...style, fillStyle: 'outline' as const };
+    const styleOf = (source: string) =>
+      mapSource(source, frame(), outline, board().shapes).shapes[0]?.style;
 
-    expect(shape?.style).toMatchObject({
+    expect(styleOf('Box [crimson, bold, rounded]')).toMatchObject({
       corner: 'rounded',
       fill: 'red',
       fillStyle: 'bold',
     });
+    expect(styleOf('Box [red]')?.fillStyle).toBe('pastel');
+    expect(styleOf('Box')).toEqual(outline);
   });
 
   it('resolves an edge colour and dash through the palette', () => {
@@ -285,7 +296,12 @@ describe('mapping a source onto a frame', () => {
 
     expect(members.map((shape) => shape.text).sort()).toEqual(['A', 'B']);
     expect(group.parentId).toBe('frame-1');
-    expect(shapeBounds(group, shapes)).toEqual(boundsOfShapes(members));
+    expect(group.text).toBe('Web');
+    const raw = boundsOfShapes(members);
+    if (raw === null) {
+      throw new Error('the members bound nothing');
+    }
+    expect(shapeBounds(group, shapes)).toEqual(paddedBounds(raw));
   });
 
   it('nests a source group inside the group that holds it', () => {
@@ -354,6 +370,28 @@ describe('mapping a source onto a frame', () => {
       end: 'arrow',
       start: 'none',
     });
+  });
+
+  it('draws every connector with the route the arrows directive asks for', () => {
+    const connector = connectorOf(
+      mapSource('arrows: elbow\nA -> B', frame(), style, board().shapes).shapes
+    );
+
+    expect(connector.route).toBe('elbow');
+  });
+
+  it('falls back to a straight connector, with a warning, on an unknown arrows route', () => {
+    const result = mapSource(
+      'arrows: wobbly\nA -> B',
+      frame(),
+      style,
+      board().shapes
+    );
+
+    expect(connectorOf(result.shapes).route).toBe('straight');
+    expect(result.diagnostics).toMatchObject([
+      { code: 'unknown-attribute', severity: 'warning' },
+    ]);
   });
 
   it('carries an edge label onto the connector', () => {
@@ -436,7 +474,124 @@ describe('mapping a source onto a frame', () => {
     const painted = paintBoard(built, { measure: fake, theme: 'light' });
 
     expect(paintedWords(painted)).toEqual(
-      expect.arrayContaining(['A', 'B', 'C', 'flows'])
+      expect.arrayContaining(['A', 'B', 'C', 'flows', 'Web', 'Architecture'])
     );
+  });
+
+  it('stamps the authored title last, in the strip at the frame head', () => {
+    const { shapes } = mapSource(
+      'title Request pipeline\nA -> B',
+      frame(),
+      style,
+      board().shapes
+    );
+    const title = shapes.at(-1);
+    const painted = paintBoard(board([...shapes]), {
+      measure: fake,
+      theme: 'light',
+    });
+
+    expect(title).toMatchObject({
+      kind: 'text',
+      opacity: 0.55,
+      parentId: 'frame-1',
+      text: 'Request pipeline',
+      textStyle: { align: 'left', size: 12, valign: 'top' },
+      x: 124,
+      y: 112,
+    });
+    expect(named(shapes, 'A').y).toBe(164);
+    expect(paintedWords(painted)).toContain('Request pipeline');
+  });
+
+  it('stamps the header word when the source authors no title', () => {
+    const flowchart = mapSource(
+      'flowchart\nA -> B',
+      frame(),
+      style,
+      board().shapes
+    ).shapes;
+    const untitled = mapSource('A -> B', frame(), style, board().shapes).shapes;
+    const painted = paintBoard(board([...flowchart]), {
+      measure: fake,
+      theme: 'light',
+    });
+
+    expect(flowchart.at(-1)?.text).toBe('Flowchart');
+    expect(untitled.at(-1)?.text).toBe('Architecture');
+    expect(paintedWords(painted)).toContain('Flowchart');
+  });
+
+  it('stamps a title-only source with the title alone', () => {
+    const { shapes } = mapSource('title Solo', frame(), style, board().shapes);
+
+    expect(shapes).toHaveLength(1);
+    expect(shapes[0]).toMatchObject({ kind: 'text', text: 'Solo' });
+  });
+
+  it('routes an org chart elbowed, with no heads at either end', () => {
+    const connector = connectorOf(stamp('orgchart\nBoss -> Worker'));
+    expect(connector.route).toBe('elbow');
+    expect(connector.start).toBe('none');
+    expect(connector.end).toBe('none');
+  });
+
+  it('keeps the head an org chart edge names, and its bidirectional pair', () => {
+    const namedHead = connectorOf(
+      stamp('orgchart\nBoss -> Worker [head: arrow]')
+    );
+    const pair = connectorOf(stamp('orgchart\nBoss <-> Worker'));
+    expect(namedHead).toMatchObject({
+      end: 'arrow',
+      route: 'elbow',
+      start: 'none',
+    });
+    expect(pair).toMatchObject({
+      end: 'arrow',
+      route: 'elbow',
+      start: 'arrow',
+    });
+  });
+
+  it('lets an explicit arrows directive win over the org chart elbow', () => {
+    const connector = connectorOf(
+      stamp('orgchart\narrows: straight\nBoss -> Worker')
+    );
+    expect(connector.route).toBe('straight');
+    expect(connector.start).toBe('none');
+    expect(connector.end).toBe('none');
+  });
+
+  it('stamps a bpmn lane as a Group holding its nodes', () => {
+    const shapes = stamp('bpmn\ngroup Lane {\n  A\n  B\n}\nA -> B');
+    const lane = shapes.find((shape) => shape.kind === 'group');
+    if (lane === undefined) {
+      throw new Error('the source produced no group');
+    }
+    expect(lane.text).toBe('Lane');
+    expect(named(shapes, 'A').parentId).toBe(lane.id);
+    expect(named(shapes, 'B').parentId).toBe(lane.id);
+  });
+
+  it('paints a statemachine start as a circle and its end as a double circle', () => {
+    const start = stamp('statemachine\n[*] -> Idle');
+    const end = stamp('statemachine\nIdle -> [*]');
+    expect(named(start, '[*]').kind).toBe('circle');
+    expect(named(end, '[*]').kind).toBe('double-circle');
+    expect(named(start, 'Idle').kind).toBe('rectangle');
+  });
+
+  it('widens a graph node to its measured label only when handed a measurer', () => {
+    const source = 'Averylongnodename -> B';
+    const plain = stamp(source);
+    const measured = stamp(source, fake);
+    // The fake measurer counts each character at half of 16, so the label
+    // measures 136 wide and its node 168 once widened by 32.
+    expect(named(plain, 'Averylongnodename').w).toBe(160);
+    expect(named(measured, 'Averylongnodename')).toMatchObject({
+      h: 100,
+      w: 168,
+    });
+    expect(named(measured, 'B').w).toBe(160);
   });
 });

@@ -8,7 +8,7 @@ import {
   LEGACY_SNAPSHOT_KEY,
   LIBRARY_KEY,
 } from '@kiyora/editor';
-import { type Board, parseBoard } from '@kiyora/model';
+import { type Board, parseBoard, SCHEMA_VERSION } from '@kiyora/model';
 import { expect, type Page } from '@playwright/test';
 import { STARTER_PATH, starterBoard } from './starter-board';
 
@@ -76,7 +76,7 @@ const bytesOf = (board: SeededBoard): string => {
     createdAt: 1_700_000_000_000,
     deck: [],
     files: {},
-    schemaVersion: 3,
+    schemaVersion: SCHEMA_VERSION,
     settings: { theme: 'light' },
     shapes: [],
     title: 'Untitled',

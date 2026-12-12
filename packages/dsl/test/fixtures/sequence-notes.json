@@ -1,0 +1,103 @@
+{
+  "diagnostics": [],
+  "diagram": {
+    "actors": [
+      {
+        "id": "alice",
+        "label": "Alice",
+        "span": {
+          "end": {
+            "column": 19,
+            "line": 2
+          },
+          "start": {
+            "column": 1,
+            "line": 2
+          }
+        }
+      },
+      {
+        "id": "bob",
+        "label": "Bob",
+        "span": {
+          "end": {
+            "column": 19,
+            "line": 2
+          },
+          "start": {
+            "column": 1,
+            "line": 2
+          }
+        }
+      }
+    ],
+    "kind": "sequence",
+    "messages": [
+      {
+        "from": "alice",
+        "span": {
+          "end": {
+            "column": 19,
+            "line": 2
+          },
+          "start": {
+            "column": 1,
+            "line": 2
+          }
+        },
+        "to": "bob",
+        "label": "hello"
+      },
+      {
+        "from": "bob",
+        "span": {
+          "end": {
+            "column": 19,
+            "line": 5
+          },
+          "start": {
+            "column": 1,
+            "line": 5
+          }
+        },
+        "to": "alice",
+        "label": "reply"
+      }
+    ],
+    "notes": [
+      {
+        "actors": ["bob"],
+        "index": 1,
+        "placement": "right",
+        "span": {
+          "end": {
+            "column": 29,
+            "line": 3
+          },
+          "start": {
+            "column": 1,
+            "line": 3
+          }
+        },
+        "text": "check this"
+      },
+      {
+        "actors": ["alice", "bob"],
+        "index": 2,
+        "placement": "over",
+        "span": {
+          "end": {
+            "column": 30,
+            "line": 4
+          },
+          "start": {
+            "column": 1,
+            "line": 4
+          }
+        },
+        "text": "both see"
+      }
+    ],
+    "title": ""
+  }
+}

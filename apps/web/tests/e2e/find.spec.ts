@@ -269,3 +269,29 @@ test('find selects a group member by its own text, not the group that holds it',
   await expect(frame(page)).toHaveAttribute('x', String(STARTER.x));
   await expect(frame(page)).toHaveAttribute('width', String(STARTER.w));
 });
+
+test('Shift+Enter goes to the previous match, wrapping, and the count follows', async ({
+  page,
+}) => {
+  await open(page);
+  const box = await canvasBox(page);
+  await labelStarter(page, box, 'Plan');
+  await placeText(page, box, { x: 520, y: 320 }, 'Plan B');
+
+  await page.keyboard.press('Control+f');
+  const input = find(page);
+  await input.fill('Plan');
+
+  await expect(page.getByTestId('find-count')).toHaveText('1 / 2');
+  await expect(frame(page)).toHaveAttribute('x', String(STARTER.x));
+
+  await input.press('Shift+Enter');
+
+  await expect(page.getByTestId('find-count')).toHaveText('2 / 2');
+  await expect(frame(page)).not.toHaveAttribute('x', String(STARTER.x));
+
+  await input.press('Shift+Enter');
+
+  await expect(page.getByTestId('find-count')).toHaveText('1 / 2');
+  await expect(frame(page)).toHaveAttribute('x', String(STARTER.x));
+});

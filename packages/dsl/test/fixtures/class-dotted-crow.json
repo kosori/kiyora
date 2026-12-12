@@ -1,0 +1,91 @@
+{
+  "diagnostics": [],
+  "diagram": {
+    "entities": [
+      {
+        "id": "a",
+        "label": "A",
+        "span": {
+          "end": {
+            "column": 10,
+            "line": 2
+          },
+          "start": {
+            "column": 1,
+            "line": 2
+          }
+        }
+      },
+      {
+        "id": "b",
+        "label": "B",
+        "span": {
+          "end": {
+            "column": 10,
+            "line": 3
+          },
+          "start": {
+            "column": 1,
+            "line": 3
+          }
+        }
+      },
+      {
+        "id": "c",
+        "label": "C",
+        "span": {
+          "end": {
+            "column": 10,
+            "line": 4
+          },
+          "start": {
+            "column": 1,
+            "line": 4
+          }
+        }
+      }
+    ],
+    "groups": [],
+    "kind": "class",
+    "relations": [
+      {
+        "from": "a",
+        "span": {
+          "end": {
+            "column": 16,
+            "line": 5
+          },
+          "start": {
+            "column": 1,
+            "line": 5
+          }
+        },
+        "to": "b",
+        "fromCard": "one",
+        "toCard": "many",
+        "identifying": false,
+        "label": "owns",
+        "dashed": true
+      },
+      {
+        "from": "b",
+        "span": {
+          "end": {
+            "column": 10,
+            "line": 6
+          },
+          "start": {
+            "column": 1,
+            "line": 6
+          }
+        },
+        "to": "c",
+        "fromCard": "many",
+        "toCard": "one",
+        "identifying": false,
+        "dashed": true
+      }
+    ],
+    "title": ""
+  }
+}

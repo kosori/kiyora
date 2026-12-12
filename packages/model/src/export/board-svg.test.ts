@@ -94,8 +94,9 @@ describe('taking the board out as SVG', () => {
     const card = paths(svg).find((path) => path.includes('M 0 0 L 180 0'));
     const label = /<text [^>]*fill="([^"]*)"[^>]*>(.*?)<\/text>/s.exec(svg);
 
-    expect(paths(svg)).toHaveLength(4);
-    expect(card).toContain('fill="rgba(25, 113, 194, 0.2)" stroke="#1e1e1e"');
+    expect(paths(svg)).toHaveLength(5);
+    expect(svg).toContain('fill="#ffffff" stroke="none"');
+    expect(card).toContain('fill="rgba(25, 113, 194, 0.35)" stroke="#1e1e1e"');
     expect(svg).toContain('fill="none" stroke="#1e1e1e" stroke-width="2"');
     expect(label?.[1]).not.toBe('none');
     expect(svg).toContain('>Export<');

@@ -26,8 +26,11 @@ const clean = (page: Page, id: string) =>
 
 const frame = { h: 300, w: 400, x: 100, y: 100 };
 
-/** The frame's plain body: one authored box and no chrome. */
+/** The sharp box a frame clips its members to, chrome notwithstanding. */
 const PLAIN = 'M 100 100 L 500 100 L 500 400 L 100 400 Z';
+
+/** The frame's plain body: its stamped rounded box and no chrome. */
+const PLAIN_BODY = roundedRectPath(100, 100, 400, 300);
 
 const drag = async (
   page: Page,
@@ -79,11 +82,11 @@ test('choosing a phone variant repaints the chrome, and one undo puts plain back
 
   const framePaths = clean(page, 'frame-1');
 
-  await expect(framePaths.first()).toHaveAttribute('d', PLAIN);
+  await expect(framePaths.first()).toHaveAttribute('d', PLAIN_BODY);
 
   await page.getByTestId('frame-variant-phone').click();
 
-  await expect(framePaths.first()).not.toHaveAttribute('d', PLAIN);
+  await expect(framePaths.first()).not.toHaveAttribute('d', PLAIN_BODY);
   await expect(framePaths.first()).toHaveAttribute('d', /C /);
   await expect(framePaths.nth(1)).toHaveAttribute(
     'd',
@@ -92,7 +95,7 @@ test('choosing a phone variant repaints the chrome, and one undo puts plain back
 
   await page.getByTestId('undo').click();
 
-  await expect(framePaths.first()).toHaveAttribute('d', PLAIN);
+  await expect(framePaths.first()).toHaveAttribute('d', PLAIN_BODY);
 });
 
 test('the variant survives a reload, so the chrome is authored and autosaved', async ({
@@ -119,7 +122,10 @@ test('the variant survives a reload, so the chrome is authored and autosaved', a
     'aria-pressed',
     'true'
   );
-  await expect(clean(page, 'frame-1').first()).not.toHaveAttribute('d', PLAIN);
+  await expect(clean(page, 'frame-1').first()).not.toHaveAttribute(
+    'd',
+    PLAIN_BODY
+  );
 });
 
 test('the browser variant paints on the canvas and the export carries the same paths', async ({

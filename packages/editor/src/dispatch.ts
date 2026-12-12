@@ -20,6 +20,10 @@ export type CommandHost = {
   showShortcuts: () => void;
   /** Opens the command palette, the reference's other view. */
   showPalette: () => void;
+  /** Opens a board file through the app's existing import path. */
+  openFile: () => void;
+  /** Opens the code panel linked to a frame, from its context menu. */
+  onEditAsCode: (frameId: string) => void;
 };
 
 /** What running a command takes: the engine, and, when it needs them, the effects the app owns. */
@@ -84,6 +88,7 @@ const HANDLERS: Handlers = {
     const step = command.coarse ? GRID : NUDGE_STEP;
     editor.nudge(command.dx * step, command.dy * step);
   },
+  'open-file': (target) => hostOf(target).openFile(),
   palette: (target) => hostOf(target).showPalette(),
   paste: ({ editor }) => editor.paste(),
   present: ({ editor }) => editor.startPresent(),
@@ -93,6 +98,8 @@ const HANDLERS: Handlers = {
   'present-previous': ({ editor }) => editor.previousSlide(),
   'present-timer': ({ editor }) => editor.toggleTimer(),
   redo: ({ editor }) => editor.redo(),
+  'select-all': ({ editor }) =>
+    editor.setSelection(editor.getBoard().shapes.map((shape) => shape.id)),
   'send-backward': ({ editor }) => editor.sendBackward(),
   'send-to-back': ({ editor }) => editor.sendToBack(),
   'show-shortcuts': (target) => hostOf(target).showShortcuts(),

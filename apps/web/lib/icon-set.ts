@@ -32,7 +32,10 @@ export const loadIconModule = (): Promise<IconModule> => {
 
 /** Whether a board draws anything from the dataset, so a fetch has a reason. */
 export const boardUsesIcons = (board: Board): boolean =>
-  board.shapes.some((shape) => shape.kind === 'icon');
+  board.shapes.some(
+    (shape) =>
+      shape.kind === 'icon' || ('badge' in shape && shape.badge !== undefined)
+  );
 
 /** The dataset a board's export needs, or none when nothing names an icon. */
 export const iconSetFor = async (board: Board): Promise<IconSet | undefined> =>

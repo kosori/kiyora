@@ -1,0 +1,161 @@
+import {
+  type Diagnostic,
+  FAMILIES,
+  STANDALONE_FAMILIES,
+  UNSUPPORTED_GRAPH_FAMILIES,
+} from '@kiyora/dsl';
+
+/**
+ * The refusal scan: what a source's first significant line earns before any
+ * parsing — an unsupported family, an uncovered Mermaid header, or a word
+ * that almost names a family. Kept apart from the diagnose walk over the
+ * parsed diagram, so each file stays under the size budget.
+ */
+
+/**
+ * Mermaid diagram headers the bridge still refuses, matched
+ * case-sensitively as whole lines. The headers the converter covers —
+ * `sequenceDiagram`, `erDiagram`/`classDiagram`, and
+ * `graph`/`flowchart` with a direction — never reach this list;
+ * everything else Mermaid keeps its refusal.
+ */
+export const MERMAID_HEADERS = [
+  'stateDiagram',
+  'stateDiagram-v2',
+  'gitGraph',
+  'pie',
+  'journey',
+  'quadrantChart',
+  'requirementDiagram',
+  'xychart-beta',
+] as const;
+
+/** The first line the parser's preamble would act on: blank, comment, title and colormode lines skipped. */
+export type SignificantLine = { line: number; text: string };
+
+/** Strip a trailing `//` comment the naive way; the parser strips it quote-aware, so this may drift on `//` inside quotes. */
+export const stripNaiveComment = (raw: string): string => {
+  const cut = raw.indexOf('//');
+
+  return cut === -1 ? raw : raw.slice(0, cut);
+};
+
+/** The first significant line of `source`, mirroring the parser preamble, or `null` for an empty source. */
+export const firstSignificantLine = (
+  source: string
+): SignificantLine | null => {
+  const lines = source.split('\n');
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const text = stripNaiveComment(lines[index] ?? '').trim();
+    if (!text || /^(title\b|colormode\b)/i.test(text)) {
+      continue;
+    }
+
+    return { line: index + 1, text };
+  }
+
+  return null;
+};
+
+/** The span of a whole line, shaped as the parser's `spanAt(line, 1, length)` shapes it. */
+export const lineSpan = (line: number, length: number) => ({
+  end: { column: Math.max(1, length), line },
+  start: { column: 1, line },
+});
+
+/** The refusal a significant line earns before any parsing: an unsupported family, or a Mermaid header. */
+export const refusalFor = (significant: SignificantLine): Diagnostic | null => {
+  const { text } = significant;
+  const lower = text.toLowerCase();
+  const refused = [...STANDALONE_FAMILIES, ...UNSUPPORTED_GRAPH_FAMILIES];
+
+  if ((refused as readonly string[]).includes(lower)) {
+    return {
+      code: 'unsupported-family',
+      message: `unsupported family "${text}"`,
+      severity: 'error',
+      span: lineSpan(significant.line, text.length),
+    };
+  }
+
+  if ((MERMAID_HEADERS as readonly string[]).includes(text)) {
+    return {
+      code: 'unsupported-family',
+      message: `Mermaid ${text} diagrams aren't supported yet`,
+      severity: 'error',
+      span: lineSpan(significant.line, text.length),
+    };
+  }
+
+  return null;
+};
+
+/** The edit distance between two words, by dynamic programming. */
+const levenshtein = (a: string, b: string): number => {
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+
+  for (let i = 1; i <= a.length; i += 1) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      current[j] = Math.min(
+        (previous[j] ?? 0) + 1,
+        (current[j - 1] ?? 0) + 1,
+        (previous[j - 1] ?? 0) + cost
+      );
+    }
+    previous = current;
+  }
+
+  return previous.at(-1) ?? 0;
+};
+
+/** The family word nearest `lower` within two edits, or `null` when none is near. */
+const nearestFamily = (lower: string): string | null => {
+  const candidates = [
+    ...Object.keys(FAMILIES),
+    ...STANDALONE_FAMILIES,
+    ...UNSUPPORTED_GRAPH_FAMILIES,
+    'sequence',
+  ];
+  let nearest: string | null = null;
+  let best = 3;
+
+  for (const candidate of candidates) {
+    const distance = levenshtein(lower, candidate);
+    if (distance < best) {
+      best = distance;
+      nearest = candidate;
+    }
+  }
+
+  return nearest;
+};
+
+/** The near-family warning for a lone first word that almost names a family, or `null`. */
+export const nearFamilyWarning = (
+  significant: SignificantLine
+): Diagnostic | null => {
+  const { text } = significant;
+  const lower = text.toLowerCase();
+
+  if (
+    !/^[A-Za-z][A-Za-z-]*$/.test(text) ||
+    text.length < 5 ||
+    Object.hasOwn(FAMILIES, lower) ||
+    lower === 'sequence'
+  ) {
+    return null;
+  }
+  const nearest = nearestFamily(lower);
+
+  return nearest === null
+    ? null
+    : {
+        code: 'unsupported-family',
+        message: `unknown family "${text}" — did you mean ${nearest}? It is drawn as a node.`,
+        severity: 'warning',
+        span: lineSpan(significant.line, text.length),
+      };
+};

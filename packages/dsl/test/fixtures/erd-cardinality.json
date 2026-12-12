@@ -1,0 +1,98 @@
+{
+  "diagnostics": [],
+  "diagram": {
+    "entities": [
+      {
+        "id": "users",
+        "label": "Users",
+        "span": {
+          "end": {
+            "column": 13,
+            "line": 2
+          },
+          "start": {
+            "column": 1,
+            "line": 2
+          }
+        },
+        "fields": [
+          {
+            "key": "pk",
+            "name": "id",
+            "type": "int"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          }
+        ]
+      },
+      {
+        "id": "posts",
+        "label": "Posts",
+        "span": {
+          "end": {
+            "column": 13,
+            "line": 6
+          },
+          "start": {
+            "column": 1,
+            "line": 6
+          }
+        },
+        "fields": [
+          {
+            "key": "pk",
+            "name": "id",
+            "type": "int"
+          },
+          {
+            "key": "fk",
+            "name": "user_id",
+            "type": "int"
+          }
+        ]
+      }
+    ],
+    "groups": [],
+    "kind": "class",
+    "relations": [
+      {
+        "cardinality": "1:N",
+        "from": "users",
+        "fromCard": "one",
+        "span": {
+          "end": {
+            "column": 23,
+            "line": 10
+          },
+          "start": {
+            "column": 1,
+            "line": 10
+          }
+        },
+        "to": "posts",
+        "toCard": "one-or-many",
+        "label": "writes"
+      },
+      {
+        "cardinality": "N:1",
+        "from": "users",
+        "fromCard": "one-or-many",
+        "span": {
+          "end": {
+            "column": 15,
+            "line": 11
+          },
+          "start": {
+            "column": 1,
+            "line": 11
+          }
+        },
+        "to": "posts",
+        "toCard": "one"
+      }
+    ],
+    "title": ""
+  }
+}

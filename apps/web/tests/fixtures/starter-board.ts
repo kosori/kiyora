@@ -1,3 +1,4 @@
+import { SCHEMA_VERSION } from '@kiyora/model';
 import type { SeededBoard } from './library';
 
 /** The board v1.5 opened on: one rectangle, at the id and title it always had. */
@@ -7,7 +8,7 @@ export const starterBoard = (): SeededBoard => ({
   deck: [],
   files: {},
   id: 'starter-board',
-  schemaVersion: 3,
+  schemaVersion: SCHEMA_VERSION,
   settings: { theme: 'light' },
   shapes: [
     {

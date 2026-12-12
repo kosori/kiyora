@@ -1,0 +1,4 @@
+sequence
+A <- B: pull
+A <-> B: sync
+A -> B -> C: multi

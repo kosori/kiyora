@@ -1,0 +1,4 @@
+sequence
+Alice -> Alice: self call
+Alice -> Bob: hello
+Bob --> Bob: later

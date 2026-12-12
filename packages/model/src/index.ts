@@ -34,11 +34,17 @@ export {
   migratePayload,
   versionOf,
 } from './board/migrations';
+export { remapShapeReferences } from './board/remap';
 export {
   type Anchor,
   anchorSchema,
+  BADGE_POSITIONS,
+  type Badge,
+  type BadgePosition,
   type Board,
   type BoardSettings,
+  badgePositionSchema,
+  badgeSchema,
   boardSchema,
   type Camera,
   type ConnectorShape,
@@ -95,6 +101,7 @@ export {
   cornerSchema,
   DASHES,
   dashSchema,
+  frameStampStyle,
   shapeBaseSchema,
   styleSchema,
 } from './board/shape-base';
@@ -105,7 +112,15 @@ export {
   boardIssues,
   parseBoard,
 } from './board/validate';
-export { mapSource, SOURCE_INSET, type SourceMapping } from './bridge/mapping';
+export { diagnoseSource } from './bridge/diagnose';
+export {
+  mapSource,
+  SOURCE_INSET,
+  type SourceMapping,
+  type SourceMappingOptions,
+} from './bridge/mapping';
+export { convertMermaid, type MermaidConversion } from './bridge/mermaid';
+export { titleTextOf } from './bridge/vocabulary';
 export {
   type ChartSlice,
   type ChartSpan,
@@ -177,14 +192,16 @@ export {
   LAYOUT_DIRECTIONS,
   LAYOUT_GAP,
   LAYOUT_INSET,
-  LAYOUT_NODE,
   LAYOUT_RANK_GAP,
   type Layout,
   type LayoutDirection,
   type LayoutOptions,
   layoutGraph,
   type NodePlacement,
+  type NodeSize,
+  type NodeSizeOf,
 } from './layout/layered';
+export { LAYOUT_NODE, sizeOfLabel } from './layout/sizing';
 export {
   anchorPoint,
   autoAnchor,
@@ -199,10 +216,13 @@ export {
   connectorLabelPoint,
   connectorPath,
   connectorPoints,
+  connectorRouteMidpoint,
+  routeLength,
 } from './paint/connector-route';
 export {
   CONNECTOR_REACH,
   type ConnectorInk,
+  type ConnectorLabel,
   connectorAt,
   connectorInk,
   connectorLabel,
@@ -215,6 +235,15 @@ export {
   boundsOfShapes,
   shapeBounds,
 } from './paint/figures';
+export {
+  GROUP_ALPHA,
+  GROUP_LABEL_STRIP,
+  GROUP_PAD,
+  GROUP_TOP_PAD,
+  isLabelledGroup,
+  paddedBounds,
+} from './paint/group-box';
+export { paintGroupContainer } from './paint/group-container';
 export type { PaintImage } from './paint/image';
 export {
   type Paint,
@@ -225,6 +254,8 @@ export {
 } from './paint/paint';
 export {
   CANVAS_ENTRY,
+  contrastForeground,
+  FILL_ALPHA,
   FILL_STYLES,
   type FillStyle,
   FOREGROUND,

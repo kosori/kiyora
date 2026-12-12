@@ -9,26 +9,29 @@
 import {
 	findConnector,
 	findToken,
+	scanHops,
 	spanAt,
+	splitOn,
 	stripComment,
 	unquote,
 } from './scan';
-import type { Actor, Diagnostic, Message, ParseResult, Span } from './types';
-import { ARROWS, slugify, uniqueId } from './vocab';
-
-type MessageArrow = {
-	dashed: boolean;
-};
-
-function parseMessageArrow(token: string): MessageArrow | null {
-	if (token === '-->') {
-		return { dashed: true };
-	}
-	if (token === '->') {
-		return { dashed: false };
-	}
-	return null;
-}
+import type {
+	Activation,
+	Actor,
+	Diagnostic,
+	Message,
+	ParseResult,
+	SeqNote,
+	Span,
+} from './types';
+import {
+	ARROWS,
+	isBack,
+	isBidirectional,
+	isDotted,
+	slugify,
+	uniqueId,
+} from './vocab';
 
 function parseName(text: string): { id?: string; name: string } {
 	const i = findToken(text, '=');
@@ -85,6 +88,10 @@ export function parseSequence(source: string): ParseResult {
 		actors: [],
 		usedIds: new Set(),
 	};
+	const activations: Activation[] = [];
+	const notes: SeqNote[] = [];
+	const activationCounts = new Map<string, number>();
+	let rowIndex = 0;
 	const messages: Message[] = [];
 	let title = '';
 
@@ -99,14 +106,94 @@ export function parseSequence(source: string): ParseResult {
 		const lineSpan = spanAt(lineNo, 1, rawLine.length);
 
 		const titleWord = /^title\s+(\S.*)$/i.exec(rawLine);
-		if (titleWord && !title) {
-			title = unquote(titleWord[1]?.trim() ?? '');
+		if (titleWord) {
+			if (title) {
+				diagnostics.push({
+					code: 'attribute-ignored',
+					message: 'duplicate title ignored',
+					severity: 'warning',
+					span: lineSpan,
+				});
+			} else {
+				title = unquote(titleWord[1]?.trim() ?? '');
+			}
 			continue;
 		}
 
 		const keyedTitle = /^title\s*:\s*(.+)$/i.exec(rawLine);
-		if (keyedTitle && !title) {
-			title = unquote(keyedTitle[1]?.trim() ?? '');
+		if (keyedTitle) {
+			if (title) {
+				diagnostics.push({
+					code: 'attribute-ignored',
+					message: 'duplicate title ignored',
+					severity: 'warning',
+					span: lineSpan,
+				});
+			} else {
+				title = unquote(keyedTitle[1]?.trim() ?? '');
+			}
+			continue;
+		}
+
+		const activationWord = /^(activate|deactivate)\s+(.+)$/i.exec(rawLine);
+		if (activationWord) {
+			const kind = (activationWord[1] ?? '').toLowerCase();
+			const name = unquote(activationWord[2]?.trim() ?? '');
+			if (name) {
+				const actorId = getOrCreateActor(state, name, undefined, lineSpan);
+				const count = activationCounts.get(actorId) ?? 0;
+				if (kind === 'activate') {
+					activationCounts.set(actorId, count + 1);
+				} else if (count > 0) {
+					activationCounts.set(actorId, count - 1);
+				} else {
+					diagnostics.push({
+						code: 'unmatched-block',
+						message: `deactivate without activate for "${name}"`,
+						severity: 'warning',
+						span: lineSpan,
+					});
+				}
+				activations.push({
+					actor: actorId,
+					index: rowIndex,
+					kind: kind as Activation['kind'],
+					span: lineSpan,
+				});
+			}
+			continue;
+		}
+
+		const noteWord = /^note\s+(left|right|over)\b/i.exec(rawLine);
+		if (noteWord) {
+			const placement = (noteWord[1] ?? '').toLowerCase() as SeqNote['placement'];
+			const afterPlacement = rawLine.slice(noteWord[0].length).trim();
+			const rest =
+				placement === 'over'
+					? afterPlacement
+					: /^of\s+/i.exec(afterPlacement)
+						? afterPlacement.replace(/^of\s+/i, '')
+						: '';
+			const colonIdx = rest.indexOf(':');
+			// A note line with no colon names no note: it falls through as an
+			// unknown line, silently ignored like other unhandled sequence lines.
+			if (colonIdx === -1) {
+				continue;
+			}
+			const actorIds = splitOn(rest.slice(0, colonIdx), ',')
+				.map((part) => unquote(part.trim()))
+				.filter((part) => part.length > 0)
+				.map((name) => getOrCreateActor(state, name, undefined, lineSpan));
+			if (actorIds.length > 0) {
+				notes.push({
+					actors: actorIds,
+					index: rowIndex,
+					placement,
+					span: lineSpan,
+					text: unquote(rest.slice(colonIdx + 1).trim()),
+				});
+				rowIndex += 1;
+			}
 			continue;
 		}
 
@@ -120,56 +207,47 @@ export function parseSequence(source: string): ParseResult {
 				labelPart = unquote(after) || undefined;
 			}
 
-			const connector = findConnector(headText, ARROWS);
-			if (connector) {
-				const arrow = parseMessageArrow(connector.token);
-				if (!arrow) {
-					// Reverse, bidirectional, or other unsupported arrows are dropped in MVP
+			const h = scanHops(headText, ARROWS);
+			if (h) {
+				const firstSegment = h.first.trim();
+				if (!firstSegment) {
 					continue;
 				}
-				const fromSegment = headText.slice(0, connector.index).trim();
-				const afterConnector = headText.slice(
-					connector.index + connector.token.length
+				let fromId = getOrCreateActor(
+					state,
+					unquote(firstSegment),
+					undefined,
+					lineSpan
 				);
-				// Chained multi-hop messages (A -> B -> C: ping) are out of scope for MVP
-				if (findConnector(afterConnector, ARROWS)) {
-					continue;
-				}
-				const toSegment = afterConnector.trim();
-				if (fromSegment && toSegment) {
-					const fromId = getOrCreateActor(
-						state,
-						unquote(fromSegment),
-						undefined,
-						lineSpan
-					);
+				for (const hop of h.hops) {
+					const toSegment = hop.segment.trim();
+					if (!toSegment) {
+						break;
+					}
 					const toId = getOrCreateActor(
 						state,
 						unquote(toSegment),
 						undefined,
 						lineSpan
 					);
-					if (fromId === toId) {
-						diagnostics.push({
-							code: 'self-edge',
-							message: 'self-edges are not drawn',
-							severity: 'warning',
-							span: lineSpan,
-						});
-						continue;
-					}
+					const back = isBack(hop.token);
 					const message: Message = {
-						from: fromId,
+						from: back ? toId : fromId,
 						span: lineSpan,
-						to: toId,
+						to: back ? fromId : toId,
 					};
 					if (labelPart !== undefined) {
 						message.label = labelPart;
 					}
-					if (arrow.dashed) {
+					if (isDotted(hop.token)) {
 						message.dashed = true;
 					}
+					if (isBidirectional(hop.token)) {
+						message.bidirectional = true;
+					}
 					messages.push(message);
+					rowIndex += 1;
+					fromId = toId;
 				}
 			}
 			continue;
@@ -205,9 +283,11 @@ export function parseSequence(source: string): ParseResult {
 	return {
 		diagnostics,
 		diagram: {
+			...(activations.length > 0 ? { activations } : {}),
 			actors: state.actors,
 			kind: 'sequence',
 			messages,
+			...(notes.length > 0 ? { notes } : {}),
 			title,
 		},
 	};
