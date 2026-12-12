@@ -34,11 +34,11 @@ const VISIBILITY_SYMBOL: Record<string, string> = {
   public: '+',
 };
 
-/** One field as a table cell: its visibility, name, type and key, in source order. */
+/** One field as a table cell: its visibility, name, type and parenthesised key, in source order. */
 const fieldText = (field: EntityField): string =>
   `${VISIBILITY_SYMBOL[field.visibility ?? ''] ?? ''}${field.name}${
     field.type === undefined ? '' : `: ${field.type}`
-  }${field.key === undefined ? '' : ` ${field.key}`}`;
+  }${field.key === undefined ? '' : ` (${field.key})`}`;
 
 /** An entity's table rows: its label as header, its fields, then — when it has methods — a divider and the methods. */
 const tableRowsOf = (entity: Entity): string[][] => {
@@ -179,7 +179,7 @@ export const mapClass = (
       boxes.get(relation.to),
       frame
     );
-    const text = relation.label ?? relation.cardinality ?? '';
+    const text = relation.label ?? '';
 
     return [
       {

@@ -47,13 +47,20 @@ test('an ERD source paints its table header and fields', async ({ page }) => {
   await drawFrame(page);
   await selectFrame(page);
   await openCode(page);
-  await source(page).fill('erd\nclass Users {\n  id int pk\n  +name string\n}');
+  await source(page).fill(
+    'erd\nclass Users {\n  id int pk\n  +name string\n}\nclass Posts {\n  id int pk\n}\nUsers 1:N Posts: places'
+  );
   await source(page).press('Control+Enter');
 
   await expect.poll(() => board(page).textContent()).toContain('Users');
-  await expect.poll(() => board(page).textContent()).toContain('id: int pk');
+  await expect.poll(() => board(page).textContent()).toContain('Posts');
+  await expect.poll(() => board(page).textContent()).toContain('id: int (pk)');
   await expect.poll(() => board(page).textContent()).toContain('+name: string');
+  await expect.poll(() => board(page).textContent()).toContain('places');
   await expect.poll(() => board(page).textContent()).toContain('ERD');
+  await expect(
+    board(page).locator('path[data-shape^="connector-"]').first()
+  ).toHaveAttribute('d', 'M 364 214 L 444 214');
 });
 
 test('a mindmap source paints its root and branches', async ({ page }) => {

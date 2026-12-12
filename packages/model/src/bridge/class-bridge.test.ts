@@ -121,16 +121,16 @@ describe('mapping a class source onto a frame', () => {
     });
     expect(users?.rows).toEqual([
       ['Users'],
-      ['id: int pk'],
+      ['id: int (pk)'],
       ['+name: string'],
-      ['#email: string fk'],
+      ['#email: string (fk)'],
       ['---'],
       ['+greet(): string'],
     ]);
     expect(posts?.rows).toEqual([
       ['Posts'],
-      ['id: int pk'],
-      ['user_id: int fk'],
+      ['id: int (pk)'],
+      ['user_id: int (fk)'],
     ]);
     // The authored colour rides over the frame style; the other keeps it.
     // Both wear an outline body, so only the header band carries the colour.
@@ -153,7 +153,7 @@ describe('mapping a class source onto a frame', () => {
     ).join(' ');
 
     expect(painted).toContain('Users');
-    expect(painted).toContain('id: int pk');
+    expect(painted).toContain('id: int (pk)');
     expect(painted).toContain('+name: string');
     expect(painted).toContain('---');
     expect(painted).toContain('+greet(): string');
@@ -192,6 +192,70 @@ describe('mapping a class source onto a frame', () => {
       start: 'none',
       style: { dash: 'dashed' },
     });
+  });
+
+  it('draws a cardinality relation with crowfoot heads at both ends and no centre text', () => {
+    const shapes = mapped(`${USERS}\nUsers 1:N Posts`);
+    const [connector] = connectorsOf(shapes);
+
+    expect(connector).toMatchObject({
+      end: 'crow-one-or-many',
+      start: 'crow-one',
+      style: { dash: 'solid' },
+    });
+    expect(connector?.text).toBeUndefined();
+  });
+
+  it('keeps the written direction of the cards, centre text only from the label', () => {
+    const shapes = mapped(`${USERS}\nUsers N:1 Posts: places`);
+    const [connector] = connectorsOf(shapes);
+
+    expect(connector).toMatchObject({
+      end: 'crow-one',
+      start: 'crow-one-or-many',
+      text: 'places',
+    });
+  });
+
+  it('draws dotted crowfoot dashed with the same heads as its solid twin', () => {
+    const shapes = mapped(`${USERS}\nUsers ||..o{ Posts`);
+    const [connector] = connectorsOf(shapes);
+
+    expect(connector).toMatchObject({
+      end: 'crow-many',
+      start: 'crow-one',
+      style: { dash: 'dashed' },
+    });
+  });
+
+  it('reaches the dependency arrow the longest-first scan unshadows', () => {
+    const shapes = mapped(`${USERS}\nUsers ..> Posts`);
+    const [connector] = connectorsOf(shapes);
+
+    expect(connector).toMatchObject({
+      end: 'arrow',
+      start: 'none',
+      style: { dash: 'dashed' },
+    });
+  });
+
+  it('lays entities down when the source asks for direction: down', () => {
+    const shapes = mapped(
+      [
+        'erd',
+        'direction: down',
+        'class Users {',
+        '  id int pk',
+        '}',
+        'class Posts {',
+        '  id int pk',
+        '}',
+        'Users 1:N Posts',
+      ].join('\n')
+    );
+    const [users, posts] = tablesOf(shapes);
+
+    expect(posts?.y).toBeGreaterThan(users?.y ?? 0);
   });
 
   it('draws UML kinds with their head at the end, a dependency dashed with an arrow', () => {

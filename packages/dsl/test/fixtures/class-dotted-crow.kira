@@ -1,0 +1,6 @@
+class
+class A {}
+class B {}
+class C {}
+A ||..o{ B: owns
+B }o..|| C
