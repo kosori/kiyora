@@ -1,4 +1,4 @@
-import { createEditor } from '@kiyora/editor';
+import { copyFragment, createEditor, pasteFragment } from '@kiyora/editor';
 import {
   type Board,
   type ConnectorShape,
@@ -51,11 +51,11 @@ const frame = (overrides: Partial<FrameShape> = {}): Shape => ({
   ...overrides,
 });
 
-const board = (shapes: Shape[]): Board =>
+const board = (shapes: Shape[], deck: Board['deck'] = []): Board =>
   parseBoard({
     camera: { x: 0, y: 0, zoom: 1 },
     createdAt: 1_700_000_000_000,
-    deck: [],
+    deck,
     id: 'board-1',
     schemaVersion: SCHEMA_VERSION,
     settings: { theme: 'light' },
@@ -256,6 +256,91 @@ describe('cutting, copying and pasting', () => {
 
     expect(editor.getBoard().shapes).toHaveLength(2);
     expect(editor.getHistory().canUndo).toBe(false);
+  });
+});
+
+describe('a copied source frame', () => {
+  const sourced = (): Shape[] => [
+    frame({
+      source: { generatedIds: ['m'], stale: false, text: 'Box' },
+    }),
+    rectangle({ id: 'm', parentId: 'f', text: 'Box', x: 20, y: 20 }),
+  ];
+
+  it('keeps a duplicated slide’s source on its own shapes, so applying it leaves the original untouched', () => {
+    const editor = createEditor(
+      board(sourced(), [{ frameId: 'f', notes: '', skipped: false }])
+    );
+
+    editor.duplicateSlide('f');
+
+    const duplicated = editor.getBoard();
+    const copyFrame = duplicated.shapes.find(
+      (shape) => shape.kind === 'frame' && shape.id !== 'f'
+    );
+    const copiedMember = duplicated.shapes.find(
+      (shape) => shape.parentId === copyFrame?.id && shape.id !== 'm'
+    );
+    if (copyFrame === undefined || copiedMember === undefined) {
+      throw new Error('the duplicated slide is missing');
+    }
+    expect(
+      copyFrame.kind === 'frame' ? copyFrame.source?.generatedIds : null
+    ).toEqual([copiedMember.id]);
+
+    editor.applySource(copyFrame.id, 'Next');
+
+    const { shapes } = editor.getBoard();
+    expect(shapes.find((shape) => shape.id === 'm')).toMatchObject({
+      text: 'Box',
+    });
+    const originalFrame = shapes.find((shape) => shape.id === 'f');
+    expect(
+      originalFrame?.kind === 'frame' ? originalFrame.source : null
+    ).toEqual({ generatedIds: ['m'], stale: false, text: 'Box' });
+    expect(
+      shapes
+        .filter((shape) => shape.parentId === copyFrame.id)
+        .map((shape) => shape.text)
+    ).toEqual(['Next', 'Architecture']);
+  });
+
+  it('remaps generatedIds on a cross-board paste, so applying it replaces the pasted shapes', () => {
+    const source = board([
+      frame({
+        source: { generatedIds: ['m', 'ghost-1'], stale: false, text: 'Box' },
+      }),
+      rectangle({ id: 'm', parentId: 'f', text: 'Box', x: 20, y: 20 }),
+    ]);
+
+    const pasted = pasteFragment(board([]), copyFragment(source, ['f']), 0, 0);
+    const pastedFrame = pasted.board.shapes.find(
+      (shape) => shape.kind === 'frame'
+    );
+    const pastedMember = pasted.board.shapes.find(
+      (shape) => shape.parentId === pastedFrame?.id
+    );
+    if (pastedFrame === undefined || pastedMember === undefined) {
+      throw new Error('the pasted frame is missing');
+    }
+    expect(
+      pastedFrame.kind === 'frame' ? pastedFrame.source?.generatedIds : null
+    ).toEqual([pastedMember.id]);
+    expect(pastedFrame.id).not.toBe('f');
+    expect(pastedMember.id).not.toBe('m');
+
+    const editor = createEditor(pasted.board);
+    editor.applySource(pastedFrame.id, 'Next');
+
+    const { shapes } = editor.getBoard();
+    expect(
+      shapes
+        .filter((shape) => shape.parentId === pastedFrame.id)
+        .map((shape) => shape.text)
+    ).toEqual(['Next', 'Architecture']);
+    expect(source.shapes.find((shape) => shape.id === 'm')).toMatchObject({
+      text: 'Box',
+    });
   });
 });
 

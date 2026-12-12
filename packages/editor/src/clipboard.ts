@@ -1,6 +1,7 @@
 import {
   type Board,
   type Endpoint,
+  remapShapeReferences,
   SCHEMA_VERSION,
   type Shape,
   shapeSchema,
@@ -170,11 +171,14 @@ export type Paste = {
 
 /**
  * Puts `fragment` on the board offset by `dx`, `dy`. Every copy gets a fresh
- * id; a copied member's `parentId` is remapped to the copy of its parent; and a
+ * id; a copied member's `parentId` is remapped to the copy of its parent; a
  * connector whose end was bound to a copied shape is rebound to that shape's
  * copy — so a connector copied with the two shapes it joins stays joined to the
- * copies, not to the originals. An end bound to a shape left behind keeps its
- * binding, and a free end travels with the copy.
+ * copies, not to the originals; and a sourced frame's `generatedIds` are
+ * remapped to the copies they generated, dropping any the fragment did not
+ * bring, so applying the pasted frame's source replaces the pasted shapes and
+ * never the originals on another board. An end bound to a shape left behind
+ * keeps its binding, and a free end travels with the copy.
  */
 export const pasteFragment = (
   board: Board,
@@ -192,15 +196,6 @@ export const pasteFragment = (
     remap.set(shape.id, mintId(shape.kind, used));
   }
 
-  const rebind = (endpoint: Endpoint): Endpoint => {
-    if (endpoint.kind !== 'bound') {
-      return endpoint;
-    }
-    const id = remap.get(endpoint.shapeId);
-
-    return id === undefined ? endpoint : { ...endpoint, shapeId: id };
-  };
-
   const copies: Shape[] = [];
   for (const shape of fragment.shapes) {
     const id = remap.get(shape.id);
@@ -211,16 +206,7 @@ export const pasteFragment = (
       shape.parentId === null
         ? null
         : (remap.get(shape.parentId) ?? shape.parentId);
-    const copy: Shape =
-      shape.kind === 'connector'
-        ? {
-            ...shape,
-            from: rebind(shape.from),
-            id,
-            parentId,
-            to: rebind(shape.to),
-          }
-        : { ...shape, id, parentId };
+    const copy = remapShapeReferences({ ...shape, id, parentId }, remap);
     copies.push(movedShape(copy, dx, dy));
   }
 

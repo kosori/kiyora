@@ -34,6 +34,7 @@ export {
   migratePayload,
   versionOf,
 } from './board/migrations';
+export { remapShapeReferences } from './board/remap';
 export {
   type Anchor,
   anchorSchema,
