@@ -572,7 +572,8 @@ describe('mapping a source onto a frame', () => {
     expect(named(shapes, 'A').parentId).toBe(lane.id);
     expect(named(shapes, 'B').parentId).toBe(lane.id);
     expect(named(shapes, 'B').x).toBeGreaterThan(named(shapes, 'A').x);
-    expect(named(shapes, 'C').x).toBeGreaterThan(named(shapes, 'B').x);
+    expect(named(shapes, 'C').x).toBe(named(shapes, 'A').x);
+    expect(named(shapes, 'C').y).toBeGreaterThan(named(shapes, 'B').y);
   });
 
   it('paints a statemachine start as a circle and its end as a double circle', () => {

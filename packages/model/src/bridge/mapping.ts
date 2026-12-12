@@ -201,8 +201,15 @@ export const mapSource = (
       : { diagnostics, shapes: [titleShapeOf(title, frame, style, used)] };
   }
 
+  const lanes =
+    diagram.swimlanes === true && diagram.direction === 'right'
+      ? diagram.groups
+          .filter((group) => group.parent === undefined)
+          .map((group) => group.id)
+      : [];
   const layout = layoutGraph(diagram, frame, {
     inset: diagram.groups.length > 0 ? GROUP_INSET : LAYOUT_INSET,
+    ...(lanes.length > 0 ? { lanes } : {}),
     ...(options?.measure === undefined ? {} : { measure: options.measure }),
     ...(diagram.fontSize === undefined ? {} : { fontSize: diagram.fontSize }),
     ...(diagram.spine === undefined ? {} : { spine: [diagram.spine] }),
