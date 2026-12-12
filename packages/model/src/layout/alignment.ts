@@ -147,6 +147,97 @@ export const alignPlacements = (
   }
 };
 
+/**
+ * Aligns each `spine:` chain onto one cross-axis row, after the predecessor
+ * alignment has had its say: the target centre is the first spine node's
+ * current centre, and every later spine node present shifts across its rank
+ * toward it, clamped so it never crosses the rank-mates that started beside
+ * it — the node before it in the rank (previous centre, plus both half sizes
+ * and the gap) bounds the shift from below, the node after it from above.
+ * A node whose clamped range is empty keeps its current centre, and a node
+ * in a rank of its own takes the target exactly. Heuristic, deliberately:
+ * when a rank-mate legitimately owns the spine row, the spine node stops one
+ * pitch short of it rather than overlapping it, and the chain reads as
+ * near-aligned, not aligned, until that mate moves.
+ *
+ * `groups` are node ids in chain order; `indexOf` resolves an id to the
+ * placement index (the first node carrying it, as placement does).
+ */
+export const alignSpine = (
+  placements: readonly (NodePlacement | undefined)[],
+  byRank: readonly (readonly number[])[],
+  groups: readonly (readonly string[])[],
+  indexOf: ReadonlyMap<string, number>,
+  horizontal: boolean,
+  gap: number
+): void => {
+  for (const group of groups) {
+    const indices = group.flatMap((id) => {
+      const index = indexOf.get(id);
+      return index === undefined ? [] : [index];
+    });
+    const [first, ...rest] = indices;
+    if (first === undefined) {
+      continue;
+    }
+    const anchor = placements[first];
+    if (anchor === undefined) {
+      continue;
+    }
+    const target = centreOf(anchor, horizontal);
+
+    for (const index of rest) {
+      const placement = placements[index];
+      if (placement === undefined) {
+        continue;
+      }
+      const rank = byRank.find((one) => one.includes(index));
+      if (rank === undefined) {
+        continue;
+      }
+      // The rank-mates beside this node, in current cross order.
+      const mates = [...rank]
+        .filter((one) => one !== index && placements[one] !== undefined)
+        .sort(
+          (a, b) =>
+            centreOf(placements[a] as NodePlacement, horizontal) -
+            centreOf(placements[b] as NodePlacement, horizontal)
+        );
+      const centre = centreOf(placement, horizontal);
+      let before: number | undefined;
+      let after: number | undefined;
+      for (const one of mates) {
+        if (centreOf(placements[one] as NodePlacement, horizontal) <= centre) {
+          before = one;
+        } else {
+          after = one;
+          break;
+        }
+      }
+      const size = crossSizeOf(placement, horizontal);
+      const low =
+        before === undefined
+          ? Number.NEGATIVE_INFINITY
+          : centreOf(placements[before] as NodePlacement, horizontal) +
+            crossSizeOf(placements[before] as NodePlacement, horizontal) / 2 +
+            gap +
+            size / 2;
+      const high =
+        after === undefined
+          ? Number.POSITIVE_INFINITY
+          : centreOf(placements[after] as NodePlacement, horizontal) -
+            crossSizeOf(placements[after] as NodePlacement, horizontal) / 2 -
+            gap -
+            size / 2;
+      if (low > high) {
+        continue;
+      }
+      const wanted = Math.min(high, Math.max(low, target));
+      setCrossStartOf(placement, horizontal, wanted - size / 2);
+    }
+  }
+};
+
 /** Whether two boxes overlap with positive area on both axes. */
 const intersects = (a: Bounds, b: Bounds): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;

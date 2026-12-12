@@ -186,6 +186,49 @@ User {
 		expect(posts?.group).toBeUndefined();
 	});
 
+	test('warns and consumes font-size, spine and fit naming the family, as upstream does', () => {
+		const erd = parseClass(
+			'erd\nfont-size: 28\nspine: A -> B\nfit: wide\nclass A {}'
+		);
+		const klass = parseClass('class\nfont-size: 28\nclass A {}');
+		const unheaded = parseClass('font-size: 28\nclass A {}');
+		const fitWord = parseClass('erd\nfit wide\nclass A {}');
+
+		expect(erd.diagnostics).toMatchObject([
+			{
+				code: 'attribute-ignored',
+				message: "font-size: isn't supported in erd diagrams; ignored",
+				severity: 'warning',
+			},
+			{
+				code: 'attribute-ignored',
+				message: "spine: isn't supported in erd diagrams; ignored",
+				severity: 'warning',
+			},
+			{
+				code: 'attribute-ignored',
+				message: "fit isn't drawn yet",
+				severity: 'warning',
+			},
+		]);
+		if (erd.diagram.kind === 'class') {
+			expect(erd.diagram.entities.map((e) => e.label)).toEqual(['A']);
+		}
+		expect(klass.diagnostics).toMatchObject([
+			{
+				message: "font-size: isn't supported in class diagrams; ignored",
+			},
+		]);
+		expect(unheaded.diagnostics).toMatchObject([
+			{
+				message: "font-size: isn't supported in class diagrams; ignored",
+			},
+		]);
+		expect(fitWord.diagnostics).toMatchObject([
+			{ message: "fit isn't drawn yet", severity: 'warning' },
+		]);
+	});
+
 	test('takes direction in the keyed spelling and warns on an unknown value', () => {
 		const down = parseClass(`class\ndirection: down\nclass A {}`);
 		const bogus = parseClass(`class\ndirection: diagonal\nclass A {}`);

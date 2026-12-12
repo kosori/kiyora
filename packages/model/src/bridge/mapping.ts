@@ -11,6 +11,7 @@ import { nextId } from '../deck';
 import { LAYOUT_INSET, layoutGraph } from '../layout/layered';
 import type { Bounds } from '../paint/figures';
 import { NOTE_STYLE } from '../paint/sticky';
+import { DEFAULT_TEXT_STYLE } from '../text/style';
 import type { Measurer } from '../text/wrap';
 import { mapClass } from './class';
 import { diagnoseSource, hasRefusal } from './diagnose';
@@ -202,6 +203,8 @@ export const mapSource = (
   const layout = layoutGraph(diagram, frame, {
     inset: diagram.groups.length > 0 ? GROUP_INSET : LAYOUT_INSET,
     ...(options?.measure === undefined ? {} : { measure: options.measure }),
+    ...(diagram.fontSize === undefined ? {} : { fontSize: diagram.fontSize }),
+    ...(diagram.spine === undefined ? {} : { spine: [diagram.spine] }),
   });
   const shift = title === '' ? 0 : TITLE_SHIFT;
   const placedGroups = layout.groups.map((placement) => ({
@@ -258,6 +261,14 @@ export const mapSource = (
         rotation: 0,
         style: nodeStyle(base, node),
         text: node.label,
+        ...(diagram.fontSize === undefined
+          ? {}
+          : {
+              textStyle: {
+                ...DEFAULT_TEXT_STYLE,
+                size: diagram.fontSize,
+              },
+            }),
         w: placement.w,
         x: placement.x,
         y: placement.y,

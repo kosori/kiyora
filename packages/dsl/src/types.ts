@@ -125,12 +125,15 @@ export type GraphDiagram = {
 	arrows?: 'curved' | 'elbow' | 'straight';
 	direction?: 'right' | 'down' | 'left' | 'up';
 	edges: Edge[];
+	fontSize?: number;
 	groups: Group[];
 	icons?: 'badge' | 'inside';
 	kanban?: boolean;
 	kind: 'graph';
 	legend?: LegendEntry[];
 	nodes: Node[];
+	/** A `spine:` chain, held as node ids in chain order: a layout-only alignment constraint, drawn with no connectors of its own. */
+	spine?: string[];
 	swimlanes?: boolean;
 	title: string;
 	/** Sub-variant of the graph family: `orgchart` and `statemachine` (reference semantics). */

@@ -1,7 +1,7 @@
 import type { GraphDiagram } from '@kiyora/dsl';
 import type { Bounds } from '../paint/figures';
 import type { Measurer } from '../text/wrap';
-import { alignPlacements, pushOutOutsiders } from './alignment';
+import { alignPlacements, alignSpine, pushOutOutsiders } from './alignment';
 import { orderRanks } from './ordering';
 import {
   componentsOf,
@@ -58,16 +58,21 @@ export type Layout = {
 
 /**
  * What a layout call may override: the diagram's direction, the frame's inset,
- * a per-node size, and a text measurer. A node `sizeOf` leaves undefined takes
- * the default box, so a call that names no size lays out exactly as one that
- * never could; a measurer sizes each node by its label instead, widen-only,
- * and an explicit `sizeOf` still wins over it.
+ * a per-node size, a text measurer, the label size a `font-size:` directive
+ * asks for, and any `spine:` chains to align. A node `sizeOf` leaves
+ * undefined takes the default box, so a call that names no size lays out
+ * exactly as one that never could; a measurer sizes each node by its label
+ * instead, widen-only, and an explicit `sizeOf` still wins over it. Absent a
+ * `fontSize`, labels measure at the default size exactly as before.
  */
 export type LayoutOptions = {
   direction?: LayoutDirection;
+  fontSize?: number;
   inset?: number;
   measure?: Measurer;
   sizeOf?: NodeSizeOf;
+  /** `spine:` chains, each a group of node ids in chain order. */
+  spine?: string[][];
 };
 
 /**
@@ -76,7 +81,9 @@ export type LayoutOptions = {
  * barycentres, places each rank across that direction keeping the frame's
  * leading inset and centring every rank block on the widest, then aligns each
  * node across its rank to the median centre of its predecessors in the rank
- * before and pushes any outsider out of a group's padded box. A cycle is one
+ * before, aligns any `spine:` chains onto their first node's centre (clamped
+ * between their rank-mates, in `alignment.ts`), and pushes any outsider out
+ * of a group's padded box. A cycle is one
  * rank, a disconnected node joins the first rank, and an edge that names a
  * group is an edge from every member.
  *
@@ -133,7 +140,7 @@ export const layoutGraph = (
     options.sizeOf ??
       (options.measure === undefined
         ? undefined
-        : labelSizeOf(nodes, options.measure)),
+        : labelSizeOf(nodes, options.measure, options.fontSize)),
     LAYOUT_NODE
   );
   const mainSizes = rankMainSizes(byRank, sizes, horizontal);
@@ -200,6 +207,16 @@ export const layoutGraph = (
     horizontal,
     LAYOUT_GAP
   );
+  if (options.spine !== undefined && options.spine.length > 0) {
+    alignSpine(
+      placements,
+      byRank,
+      options.spine,
+      nodeIndex,
+      horizontal,
+      LAYOUT_GAP
+    );
+  }
   pushOutOutsiders(
     placements,
     diagram.groups,

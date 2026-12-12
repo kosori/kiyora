@@ -75,6 +75,21 @@ export function parseMindmap(
 			continue;
 		}
 
+		// `font-size:` is honoured only in the graph family upstream; here it is
+		// consumed with that warning, before a bare line could take it as the
+		// central node. `spine:`/`fit` lines need no handling: as bare mindmap
+		// lines they are ignored like any other once a central node stands.
+		if (/^font-size\s*:/i.test(trimmedLine)) {
+			diagnostics.push({
+				code: 'attribute-ignored',
+				message:
+					"font-size: isn't supported in mindmap diagrams; ignored",
+				severity: 'warning',
+				span: createSpan(lineNo, 1, trimmedLine.length),
+			});
+			continue;
+		}
+
 		const meta = /^(title|central|root|center)(?:\s*:\s*|\s+)(.*)$/i.exec(
 			trimmedLine
 		);

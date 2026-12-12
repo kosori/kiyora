@@ -149,6 +149,17 @@ export function parseClass(source: string): ParseResult {
 	};
 	let title = '';
 	let direction: ClassDiagram['direction'];
+	// The family the first significant line names, for directive warnings that
+	// name it upstream (`font-size: isn't supported in erd diagrams; ignored`).
+	const firstWord = source
+		.split('\n')
+		.map((one) => stripComment(one).trim().toLowerCase())
+		.find((one) => one !== '')
+		?.split(/\s+/)[0];
+	const fam =
+		firstWord === 'erd' || firstWord === 'class' || firstWord === 'uml'
+			? firstWord
+			: 'class';
 
 	const lines = source.split('\n');
 	for (const [lineIndex, raw] of lines.entries()) {
@@ -161,6 +172,30 @@ export function parseClass(source: string): ParseResult {
 		const lineSpan = spanAt(lineNo, 1, rawLine.length);
 
 		if (['class', 'erd', 'uml'].includes(rawLine.toLowerCase())) {
+			continue;
+		}
+
+		// Diagram-level directives upstream honours only in the graph family:
+		// consumed here with the warning upstream gives, before any entity or
+		// relation reading can mistake them for one. `fit:` is warn-drop only
+		// (its layout is deferred), in both its spellings, as in graph.
+		const unsupportedKeyed = /^(font-size|spine)\s*:/i.exec(rawLine);
+		if (unsupportedKeyed) {
+			state.diagnostics.push({
+				code: 'attribute-ignored',
+				message: `${(unsupportedKeyed[1] ?? '').toLowerCase()}: isn't supported in ${fam} diagrams; ignored`,
+				severity: 'warning',
+				span: lineSpan,
+			});
+			continue;
+		}
+		if (/^fit\s*:\s*(.+)$/i.test(rawLine) || /^fit\s+(\S.*)$/i.test(rawLine)) {
+			state.diagnostics.push({
+				code: 'attribute-ignored',
+				message: "fit isn't drawn yet",
+				severity: 'warning',
+				span: lineSpan,
+			});
 			continue;
 		}
 

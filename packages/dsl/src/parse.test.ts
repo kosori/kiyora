@@ -519,6 +519,131 @@ A -> B -> C: multi
 		]);
 	});
 
+	test('reads the keyed font-size directive onto the graph, clamped with a warning out of range', () => {
+		const keyed = parse('font-size: 28\nA -> B');
+		const clamped = parse('font-size: 99\nA');
+		const bogus = parse('font-size: big\nA');
+
+		if (keyed.diagram.kind === 'graph') {
+			expect(keyed.diagram.fontSize).toBe(28);
+		}
+		expect(keyed.diagnostics).toEqual([]);
+		if (clamped.diagram.kind === 'graph') {
+			expect(clamped.diagram.fontSize).toBe(40);
+		}
+		expect(clamped.diagnostics).toMatchObject([
+			{
+				code: 'attribute-ignored',
+				message: 'font-size 99 is out of range 10..40; clamped to 40',
+				severity: 'warning',
+			},
+		]);
+		if (bogus.diagram.kind === 'graph') {
+			expect(bogus.diagram.fontSize).toBeUndefined();
+		}
+		expect(bogus.diagnostics).toMatchObject([
+			{
+				code: 'unknown-attribute',
+				message: 'font-size "big" is not a number',
+				severity: 'warning',
+			},
+		]);
+	});
+
+	test('warn-drops the word forms of font-size, spine and fit, leaving no junk nodes', () => {
+		const fontWord = parse('font-size 28\nA -> B');
+		const fontAlpha = parse('fontsize 28\nA -> B');
+		const spineWord = parse('spine A -> B\nA');
+		const fitWord = parse('fit wide\nA');
+		const fitKeyed = parse('fit: 16:9\nA');
+
+		for (const result of [fontWord, fontAlpha]) {
+			if (result.diagram.kind === 'graph') {
+				expect(result.diagram.fontSize).toBeUndefined();
+				expect(result.diagram.nodes.map((n) => n.label)).toEqual(['A', 'B']);
+			}
+			expect(result.diagnostics).toMatchObject([
+				{
+					code: 'attribute-ignored',
+					message: 'font-size needs a colon; word form ignored',
+					severity: 'warning',
+				},
+			]);
+		}
+		if (spineWord.diagram.kind === 'graph') {
+			expect(spineWord.diagram.spine).toBeUndefined();
+			expect(spineWord.diagram.nodes.map((n) => n.label)).toEqual(['A']);
+			expect(spineWord.diagram.edges).toEqual([]);
+		}
+		expect(spineWord.diagnostics).toMatchObject([
+			{
+				code: 'attribute-ignored',
+				message: 'spine needs a colon; word form ignored',
+				severity: 'warning',
+			},
+		]);
+		for (const result of [fitWord, fitKeyed]) {
+			if (result.diagram.kind === 'graph') {
+				expect(result.diagram.nodes.map((n) => n.label)).toEqual(['A']);
+			}
+			expect(result.diagnostics).toMatchObject([
+				{
+					code: 'attribute-ignored',
+					message: "fit isn't drawn yet",
+					severity: 'warning',
+				},
+			]);
+		}
+	});
+
+	test('warns on a per-node font-size attribute as on any unknown attribute key', () => {
+		const result = parse('A [font-size: 28]');
+
+		expect(result.diagnostics).toMatchObject([
+			{
+				code: 'unknown-attribute',
+				message: 'unknown attribute "font-size"',
+				severity: 'warning',
+			},
+		]);
+		if (result.diagram.kind === 'graph') {
+			expect(result.diagram.fontSize).toBeUndefined();
+		}
+	});
+
+	test('reads the keyed spine directive as node ids in chain order, declaring its nodes', () => {
+		const result = parse('spine: A -> B -> C\nA -> B\nB -> C\nC -> D');
+		const undeclared = parse('spine: A -> B\nC');
+
+		if (result.diagram.kind === 'graph') {
+			expect(result.diagram.spine).toEqual(['a', 'b', 'c']);
+		}
+		expect(result.diagnostics).toEqual([]);
+		if (undeclared.diagram.kind === 'graph') {
+			expect(undeclared.diagram.spine).toEqual(['a', 'b']);
+			expect(undeclared.diagram.nodes.map((n) => n.id)).toEqual([
+				'c',
+				'a',
+				'b',
+			]);
+		}
+	});
+
+	test('warns and consumes font-size in a mindmap instead of taking it as the central node', () => {
+		const result = parse('mindmap\nfont-size: 28\nRoot\n- Branch');
+
+		expect(result.diagnostics).toMatchObject([
+			{
+				code: 'attribute-ignored',
+				message: "font-size: isn't supported in mindmap diagrams; ignored",
+				severity: 'warning',
+			},
+		]);
+		if (result.diagram.kind === 'mindmap') {
+			expect(result.diagram.root.label).toBe('Root');
+		}
+	});
+
 	test('gives duplicate mindmap labels distinct branch ids', () => {
 		const result = parse('mindmap\nRoot\n- Same\n- Same\n  - Same');
 

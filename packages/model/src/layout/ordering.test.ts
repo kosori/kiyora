@@ -116,6 +116,57 @@ describe('alignment to the previous rank', () => {
   });
 });
 
+describe('spine alignment', () => {
+  /** The placement of `id` under `source`, with its `spine:` chain handed over as the bridge hands it. */
+  const spined = (source: string, id: string): NodePlacement => {
+    const diagram = graph(source);
+    const found = layoutGraph(diagram, FRAME, {
+      spine: diagram.spine === undefined ? [] : [diagram.spine],
+    }).nodes.find((one) => one.id === id);
+    if (found === undefined) {
+      throw new Error(`no placement for ${id}`);
+    }
+
+    return found;
+  };
+
+  it('holds a spine chain on one row across its rank, leaving the rest of the chain where alignment put it', () => {
+    // P pulls B (and C behind it) off A's row; the spine pulls them back,
+    // while D, past the spine's end, keeps the row alignment gave it.
+    const source =
+      'direction right\nspine: A -> B -> C\nA\nP -> B\nB -> C\nC -> D';
+    const centre = (id: string): number => {
+      const placement = spined(source, id);
+      return placement.y + placement.h / 2;
+    };
+
+    expect(centre('b')).toBe(centre('a'));
+    expect(centre('c')).toBe(centre('a'));
+    expect(centre('d')).not.toBe(centre('a'));
+    expect(centre('d')).toBe(centre('p'));
+
+    const plainCentre = (id: string): number => {
+      const placement = node(source, id);
+      return placement.y + placement.h / 2;
+    };
+    expect(plainCentre('b')).not.toBe(plainCentre('a'));
+  });
+
+  it('holds a spine chain on one column when the graph flows down', () => {
+    const source =
+      'direction down\nspine: A -> B -> C\nA\nP -> B\nB -> C\nC -> D';
+    const centre = (id: string): number => {
+      const placement = spined(source, id);
+      return placement.x + placement.w / 2;
+    };
+
+    expect(centre('b')).toBe(centre('a'));
+    expect(centre('c')).toBe(centre('a'));
+    expect(centre('d')).not.toBe(centre('a'));
+    expect(centre('d')).toBe(centre('p'));
+  });
+});
+
 describe('outsider push-out', () => {
   it('pushes a node out of a group box it does not belong to', () => {
     const source = 'direction down\ngroup G { A, C }\nA -> B\nB -> C';

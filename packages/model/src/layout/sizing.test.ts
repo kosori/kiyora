@@ -48,6 +48,15 @@ describe('sizing a node by its label', () => {
     ).toBe(240);
   });
 
+  it('measures at the asked size, so a larger font-size earns a wider box', () => {
+    /** A measurer whose width scales with the run's size, as a real one does. */
+    const scaling: Measurer = (run) => run.text.length * run.size * 0.5;
+
+    // Twenty characters: 160 at the default 16, 280 at 28, each plus widening.
+    expect(sizeOfLabel('a'.repeat(20), scaling).w).toBe(192);
+    expect(sizeOfLabel('a'.repeat(20), scaling, { size: 28 }).w).toBe(312);
+  });
+
   it('grows taller by the lines the paint wrap needs at the capped width', () => {
     // Twenty ten-character words: at width 360 less its padding each line
     // holds three words, so the label wraps to seven lines and the box is
