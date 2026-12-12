@@ -1,0 +1,31 @@
+sequence
+loop Daily {
+Alice -> Bob: ping
+}
+alt Balance ok {
+Alice -> Bob: approve
+} else Balance low {
+Bob -> Alice: reject
+}
+alt {
+Alice -> Bob: one
+} else {
+Bob -> Alice: two
+}
+par Both {
+Alice -> Bob: left
+} and {
+Bob -> Alice: right
+}
+opt Cache hit {
+Alice -> Bob: cached
+}
+break Timeout {
+Alice -> Bob: abort
+}
+loop Outer {
+opt Inner {
+Alice -> Bob: deep
+}
+}
+Alice -> Bob: done

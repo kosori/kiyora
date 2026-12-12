@@ -137,4 +137,118 @@ describe('the sequence layout', () => {
     expect(layout.tailY).toBe(216);
     expect(layout.messages).toEqual([]);
   });
+
+  it('boxes a simple block a pad past its rows, over only the participants it involves', () => {
+    const layout = layoutSequence(
+      sequenceOf('sequence\nloop Daily {\nAlice -> Bob: ping\n}'),
+      FRAME,
+      LAYOUT_INSET
+    );
+
+    expect(layout.blocks.map(({ h, w, x, y }) => ({ h, w, x, y }))).toEqual([
+      { h: 56, w: 400, x: 144, y: 200 },
+    ]);
+    expect(layout.blocks[0]?.block).toMatchObject({
+      kind: 'loop',
+      label: 'Daily',
+    });
+    expect(layout.messages.map((message) => message.y)).toEqual([228]);
+    expect(layout.contentBottom).toBe(256);
+    expect(layout.tailY).toBe(304);
+
+    const solo = layoutSequence(
+      sequenceOf('sequence\nactor Alice\nloop Solo {\nBob -> Bob: self\n}'),
+      FRAME,
+      LAYOUT_INSET
+    );
+
+    expect(solo.blocks.map(({ h, w, x, y }) => ({ h, w, x, y }))).toEqual([
+      { h: 56, w: 120, x: 424, y: 200 },
+    ]);
+  });
+
+  it('puts a whole separator boundary of pads between branch rows', () => {
+    const layout = layoutSequence(
+      sequenceOf(
+        'sequence\nalt Ok {\nAlice -> Bob: a\n} else Low {\nBob -> Alice: b\n}'
+      ),
+      FRAME,
+      LAYOUT_INSET
+    );
+
+    // 64 of row pitch plus the first branch's bottom pad and the second's top.
+    expect(layout.messages.map((message) => message.y)).toEqual([228, 348]);
+    expect(layout.blocks.map(({ h, y }) => ({ h, y }))).toEqual([
+      { h: 56, y: 200 },
+      { h: 56, y: 320 },
+    ]);
+  });
+
+  it('insets a nested block a pad inside its outer block at the same rows', () => {
+    const layout = layoutSequence(
+      sequenceOf(
+        'sequence\nloop Outer {\nopt Inner {\nAlice -> Bob: deep\n}\n}'
+      ),
+      FRAME,
+      LAYOUT_INSET
+    );
+
+    expect(
+      layout.blocks.map(({ block, h, w, x, y }) => ({
+        depth: block.depth,
+        h,
+        w,
+        x,
+        y,
+      }))
+    ).toEqual([
+      { depth: 0, h: 112, w: 400, x: 144, y: 200 },
+      { depth: 1, h: 56, w: 372, x: 158, y: 228 },
+    ]);
+    expect(layout.messages.map((message) => message.y)).toEqual([256]);
+    expect(layout.contentBottom).toBe(312);
+  });
+
+  it('gives an empty branch a strip on its virtual boundary row, widening nothing else', () => {
+    const layout = layoutSequence(
+      sequenceOf('sequence\nloop Empty {\n}\nAlice -> Bob: ping'),
+      FRAME,
+      LAYOUT_INSET
+    );
+
+    expect(layout.blocks.map(({ h, y }) => ({ h, y }))).toEqual([
+      { h: 56, y: 228 },
+    ]);
+    expect(layout.messages.map((message) => message.y)).toEqual([256]);
+  });
+
+  it('extends the content and tail past a block left open at the end', () => {
+    const layout = layoutSequence(
+      sequenceOf('sequence\nloop Daily {\nAlice -> Bob: ping'),
+      FRAME,
+      LAYOUT_INSET
+    );
+
+    expect(layout.blocks[0]?.block.endRow).toBe(1);
+    expect(layout.blocks.map(({ h, y }) => ({ h, y }))).toEqual([
+      { h: 56, y: 200 },
+    ]);
+    expect(layout.contentBottom).toBe(256);
+    expect(layout.tailY).toBe(304);
+  });
+
+  it('shifts an activation inside a block down by the block top pad', () => {
+    const layout = layoutSequence(
+      sequenceOf(
+        'sequence\nloop Daily {\nAlice -> Bob: hello\nactivate Bob\nBob -> Alice: reply\ndeactivate Bob\n}'
+      ),
+      FRAME,
+      LAYOUT_INSET
+    );
+
+    // The same bar without the block sits at y 264; the top pad moves it to 292.
+    expect(layout.activations).toEqual([
+      { actorId: 'bob', h: 32, w: 12, x: 478, y: 292 },
+    ]);
+  });
 });

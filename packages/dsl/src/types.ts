@@ -165,6 +165,20 @@ export type Activation = {
 	span: Span;
 };
 
+/** The fragment kinds a sequence block may open. */
+export type SeqBlockKind = 'alt' | 'break' | 'loop' | 'opt' | 'par';
+
+/** One flat branch record of a sequence block, closed at its `endRow`. */
+export type SeqBlock = {
+	depth: number;
+	endRow: number;
+	kind: SeqBlockKind;
+	label?: string;
+	sep?: 'else' | 'and';
+	span: Span;
+	startRow: number;
+};
+
 /** A `note left/right of …` or `note over …` annotation at its row count. */
 export type SeqNote = {
 	actors: string[];
@@ -178,6 +192,7 @@ export type SeqNote = {
 export type SequenceDiagram = {
 	activations?: Activation[];
 	actors: Actor[];
+	blocks?: SeqBlock[];
 	kind: 'sequence';
 	messages: Message[];
 	notes?: SeqNote[];

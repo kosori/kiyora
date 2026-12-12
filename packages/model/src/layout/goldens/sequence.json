@@ -1,5 +1,6 @@
 {
   "activations": [],
+  "blocks": [],
   "contentBottom": 264,
   "messages": [
     { "from": "alice", "index": 0, "to": "bob", "x1": 204, "x2": 484, "y": 200 },

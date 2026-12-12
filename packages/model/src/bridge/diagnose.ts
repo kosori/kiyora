@@ -75,14 +75,6 @@ const SEQUENCE_UNDRAWN = [
   'autonumber',
   'box',
   'rect',
-  'loop',
-  'alt',
-  'opt',
-  'par',
-  'break',
-  'end',
-  'else',
-  'and',
   'create',
   'destroy',
 ] as const;
@@ -116,9 +108,9 @@ const mindmapDepthWarnings = (diagram: MindMapDiagram): Diagnostic[] => {
 
 /**
  * A warning for every sequence line the bridge does not draw yet, one per
- * line at the span of the whole line: a fragment bracket or a lifecycle verb
- * the parser reads past. Everything else on the line — the core participants
- * and messages — still stamps.
+ * line at the span of the whole line: a lifecycle verb the parser reads past.
+ * Everything else on the line — the core participants and messages — still
+ * stamps.
  */
 const sequenceUndrawnWarnings = (source: string): Diagnostic[] => {
   const warnings: Diagnostic[] = [];

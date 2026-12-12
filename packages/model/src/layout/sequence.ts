@@ -1,4 +1,4 @@
-import type { Message, SeqNote, SequenceDiagram } from '@kiyora/dsl';
+import type { Message, SeqBlock, SeqNote, SequenceDiagram } from '@kiyora/dsl';
 import type { Bounds } from '../paint/figures';
 import type { Measurer } from '../text/wrap';
 import { LAYOUT_INSET } from './layered';
@@ -46,6 +46,13 @@ export const NOTE_H = 56;
 /** The gap a side note keeps from its participant's lifeline, in board units. */
 const NOTE_SIDE_GAP = 12;
 
+/** The extra space a block top/bottom edge takes past its first/last row, in board units. */
+export const BLOCK_PAD_TOP = 28;
+export const BLOCK_PAD_BOTTOM = 28;
+/** How far a block reaches past the outermost participant it involves, and how far depth insets it, in board units. */
+const BLOCK_SIDE_PAD = 60;
+const BLOCK_DEPTH_INSET = 14;
+
 /** One participant's box, and the x its lifeline hangs from. */
 export type ParticipantPlacement = Bounds & { cx: number; id: string };
 
@@ -54,6 +61,9 @@ export type ActivationPlacement = Bounds & { actorId: string };
 
 /** One note's box, carrying the note it was placed for. */
 export type NotePlacement = Bounds & { note: SeqNote };
+
+/** One block branch's box, carrying the flat record it was placed for. */
+export type BlockPlacement = Bounds & { block: SeqBlock };
 
 /** One message's row: its source index, and the x of each end's lifeline at the row's y. */
 export type MessagePlacement = {
@@ -68,6 +78,7 @@ export type MessagePlacement = {
 /** What a sequence layout produces: participants, message rows, and where the content ends. */
 export type SequenceLayout = {
   activations: ActivationPlacement[];
+  blocks: BlockPlacement[];
   contentBottom: number;
   messages: MessagePlacement[];
   notes: NotePlacement[];
@@ -170,11 +181,34 @@ export const layoutSequence = (
     .sort((a, b) => a.index - b.index || a.span.start.line - b.span.start.line);
 
   const rows: RowItem[] = [];
-  const rowYOf = (pos: number): number =>
-    participantBottom + FIRST_ROW_OFFSET + pos * ROW_H;
   let messageCursor = 0;
   let noteCursor = 0;
   const totalRows = validMessages.length + sortedNotes.length;
+  const blocks = diagram.blocks ?? [];
+  // Block pads shift rows as a y-offset function, never as extra rows: the
+  // boundary at k gathers the top pads of blocks starting at k and the bottom
+  // pads of blocks ending at k, and every row at or after k carries them.
+  const padAt = new Array<number>(totalRows + 1).fill(0);
+  for (const block of blocks) {
+    for (const [at, pad] of [
+      [block.startRow, BLOCK_PAD_TOP],
+      [block.endRow, BLOCK_PAD_BOTTOM],
+    ] as const) {
+      if (at >= 0 && at <= totalRows) {
+        padAt[at] = (padAt[at] ?? 0) + pad;
+      }
+    }
+  }
+  const cumExtra: number[] = [];
+  let running = 0;
+  for (const pad of padAt) {
+    running += pad;
+    cumExtra.push(running);
+  }
+  const extraAt = (pos: number): number =>
+    cumExtra[Math.min(Math.max(pos, 0), totalRows)] ?? 0;
+  const rowYOf = (pos: number): number =>
+    participantBottom + FIRST_ROW_OFFSET + pos * ROW_H + extraAt(pos);
 
   for (let pos = 0; pos < totalRows; pos += 1) {
     const nextNote = sortedNotes[noteCursor];
@@ -252,7 +286,10 @@ export const layoutSequence = (
     ];
   });
 
-  const contentBottom = rows.at(-1)?.y ?? participantBottom;
+  // Only the final boundary's pads extend past the last row, which already
+  // carries every earlier pad.
+  const contentBottom =
+    (rows.at(-1)?.y ?? participantBottom) + (padAt[totalRows] ?? 0);
   const tailY = contentBottom + LIFELINE_TAIL;
 
   const bars: OpenBar[] = [];
@@ -301,8 +338,56 @@ export const layoutSequence = (
     y: bar.y0,
   }));
 
+  // An empty branch anchors both edges on its virtual boundary row: a strip
+  // one pad either side of it, widened by strictly-inside pads at its edges.
+  const strictlyInside = (other: SeqBlock, block: SeqBlock): boolean =>
+    other.depth > block.depth &&
+    other.startRow >= block.startRow &&
+    other.endRow <= block.endRow;
+  const blockPlacements: BlockPlacement[] = blocks.flatMap((block) => {
+    const involved = participants.filter((participant) =>
+      rows.some(
+        (row) =>
+          row.pos >= block.startRow &&
+          row.pos < block.endRow &&
+          rowInvolves(row, participant.id)
+      )
+    );
+    const pool = involved.length > 0 ? involved : participants;
+    const minCx = pool[0]?.cx;
+    const maxCx = pool.at(-1)?.cx;
+    if (minCx === undefined || maxCx === undefined) {
+      return [];
+    }
+    let x = minCx - BLOCK_SIDE_PAD + block.depth * BLOCK_DEPTH_INSET;
+    const right = maxCx + BLOCK_SIDE_PAD - block.depth * BLOCK_DEPTH_INSET;
+    if (x < frame.x + 8) {
+      x = frame.x + 8;
+    }
+    const w = Math.max(right - x, 24);
+    const innerTop =
+      blocks.filter(
+        (other) =>
+          strictlyInside(other, block) && other.startRow === block.startRow
+      ).length * BLOCK_PAD_TOP;
+    const innerBottom =
+      blocks.filter(
+        (other) => strictlyInside(other, block) && other.endRow === block.endRow
+      ).length * BLOCK_PAD_BOTTOM;
+    const y = rowYOf(block.startRow) - BLOCK_PAD_TOP - innerTop;
+    const bottom =
+      block.endRow <= block.startRow
+        ? rowYOf(block.endRow) + BLOCK_PAD_BOTTOM + innerBottom
+        : (rows[block.endRow - 1]?.y ?? rowYOf(block.endRow - 1)) +
+          BLOCK_PAD_BOTTOM +
+          innerBottom;
+
+    return [{ block, h: bottom - y, w, x, y }];
+  });
+
   return {
     activations,
+    blocks: blockPlacements,
     contentBottom,
     messages,
     notes,

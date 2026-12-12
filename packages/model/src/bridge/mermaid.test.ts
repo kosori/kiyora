@@ -131,7 +131,7 @@ describe('converting Mermaid', () => {
     );
   });
 
-  it('drops sequence fragments with a warning each, blocks included', () => {
+  it('turns sequence fragments into brace blocks and drops what it cannot draw', () => {
     const converted = convertMermaid(
       'sequenceDiagram\nactivate Alice\nnote over Alice: hi\nloop Daily\nAlice-xBob: nope\nAlice->>Bob: hello\nend'
     );
@@ -141,22 +141,95 @@ describe('converting Mermaid', () => {
         'sequence',
         'activate Alice',
         'note over Alice: hi',
-        '// mermaid-unsupported: loop Daily',
+        'loop Daily {',
         '// mermaid-unsupported: Alice-xBob: nope',
         'Alice -> Bob : hello',
-        '// mermaid-unsupported: end',
+        '}',
       ].join('\n')
     );
     expect(
       converted?.diagnostics.map((diagnostic) => diagnostic.message)
     ).toEqual([
-      'unsupported statement in Mermaid conversion: loop Daily',
       'unsupported statement in Mermaid conversion: Alice-xBob: nope',
-      'unsupported statement in Mermaid conversion: end',
     ]);
     expect(
       converted?.diagnostics.map((diagnostic) => diagnostic.span.start.line)
-    ).toEqual([4, 5, 7]);
+    ).toEqual([5]);
+    // A stray end still emits its brace; the native parser judges the nesting.
+    expect(convertedText('sequenceDiagram\nend')).toBe('sequence\n}');
+  });
+
+  it('keeps fragment conditions on their braces, else and and alike', () => {
+    const converted = convertMermaid(
+      'sequenceDiagram\nalt Balance ok\nA->>B: approve\nelse Balance low\nB->>A: reject\nend\npar Both\nA->>B: left\nand\nB->>A: right\nend\nopt Maybe\nA->>B: cached\nend\nbreak Timeout\nA->>B: stop\nend\nloop\nA->>B: again\nend'
+    );
+
+    expect(converted?.text).toBe(
+      [
+        'sequence',
+        'alt Balance ok {',
+        'A -> B : approve',
+        '} else Balance low {',
+        'B -> A : reject',
+        '}',
+        'par Both {',
+        'A -> B : left',
+        '} and {',
+        'B -> A : right',
+        '}',
+        'opt Maybe {',
+        'A -> B : cached',
+        '}',
+        'break Timeout {',
+        'A -> B : stop',
+        '}',
+        'loop {',
+        'A -> B : again',
+        '}',
+      ].join('\n')
+    );
+    expect(converted?.diagnostics).toEqual([]);
+  });
+
+  it('bakes autonumber into message labels, once per line, notes and blocks aside', () => {
+    const converted = convertMermaid(
+      'sequenceDiagram\nAlice->>Bob: hello\nautonumber\nAlice->>Bob\nAlice->>Bob->>Carol: chain\nnote over Alice: hi\nactivate Bob\nloop Again\nBob->>Alice: inside\nend\nBob->>Alice: after\ndeactivate Bob'
+    );
+
+    expect(converted?.text).toBe(
+      [
+        'sequence',
+        'Alice -> Bob : hello',
+        '',
+        'Alice -> Bob : 1.',
+        'Alice -> Bob -> Carol : 2. chain',
+        'note over Alice: hi',
+        'activate Bob',
+        'loop Again {',
+        'Bob -> Alice : 3. inside',
+        '}',
+        'Bob -> Alice : 4. after',
+        'deactivate Bob',
+      ].join('\n')
+    );
+    expect(converted?.diagnostics).toEqual([]);
+  });
+
+  it('still drops boxes, lifecycles and rects whole with a warning each', () => {
+    const converted = convertMermaid(
+      'sequenceDiagram\nbox Group\ncreate participant C\ndestroy A\nrect rgb(1,2,3)\nAlice->>Bob: hi'
+    );
+
+    expect(converted?.text).toContain('// mermaid-unsupported: box Group');
+    expect(converted?.text).toContain(
+      '// mermaid-unsupported: create participant C'
+    );
+    expect(converted?.diagnostics.map((d) => d.message)).toEqual([
+      'unsupported statement in Mermaid conversion: box Group',
+      'unsupported statement in Mermaid conversion: create participant C',
+      'unsupported statement in Mermaid conversion: destroy A',
+      'unsupported statement in Mermaid conversion: rect rgb(1,2,3)',
+    ]);
   });
 
   it('passes activations and notes through as written, commas and all', () => {

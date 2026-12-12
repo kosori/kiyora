@@ -48,6 +48,8 @@ export type {
 	ParseResult,
 	Position,
 	Relation,
+	SeqBlock,
+	SeqBlockKind,
 	SeqNote,
 	SequenceDiagram,
 	Span,

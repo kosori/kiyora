@@ -135,19 +135,19 @@ describe('diagnosing a source', () => {
     expect(stamps('sequence\nA -> B')).toBe(true);
   });
 
-  it('warns on sequence lines it does not draw yet, and the rest still stamps', () => {
+  it('warns on a braceless block opener and a bare end from the parser, and the rest still stamps', () => {
     const source =
       'sequence\nactivate Alice\nnote over Alice: hi\nloop Daily\nAlice -> Bob: hello\nend';
     const diagnostics = diagnoseSource(source);
 
     expect(diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
-      "loop isn't drawn yet",
-      "end isn't drawn yet",
+      '"loop Daily" opens no block',
+      '"end" without a block',
     ]);
     expect(
       diagnostics.every(
         (diagnostic) =>
-          diagnostic.code === 'attribute-ignored' &&
+          diagnostic.code === 'unmatched-block' &&
           diagnostic.severity === 'warning'
       )
     ).toBe(true);

@@ -1,4 +1,4 @@
-import { COLORS, type SequenceDiagram } from '@kiyora/dsl';
+import { COLORS, type SeqBlock, type SequenceDiagram } from '@kiyora/dsl';
 import type {
   ConnectorShape,
   Endpoint,
@@ -6,6 +6,7 @@ import type {
   FrameShape,
   Shape,
   StickyShape,
+  TextShape,
 } from '../board/schema';
 import type { Style } from '../board/shape-base';
 import { nextId } from '../deck';
@@ -17,6 +18,16 @@ import type { Measurer } from '../text/wrap';
 
 /** How far a self-call drops from its message row to its return end, in board units. */
 const SELF_LOOP_DROP = 28;
+
+/** The stroke width a block outline wears, in board units. */
+const BLOCK_STROKE_WIDTH = 1.5;
+
+/** The words a block branch carries: its kind or separator, with its label when it has one. */
+const blockTextOf = (block: SeqBlock): string => {
+  const head = block.sep ?? block.kind;
+
+  return block.label ? `${head} [${block.label}]` : head;
+};
 
 /**
  * One message end bound to a participant: its bottom-centre anchor shifted
@@ -58,12 +69,13 @@ const connectorBox = (
  * each one's bottom centre to a bound tail below the last message, and a
  * straight bound-to-bound connector per message row. Every end past the
  * participant's bottom edge carries that gap as its anchor offset, so the
- * whole diagram follows its participants when one is dragged. An activation
+ * whole diagram follows its participants when one is dragged. A block branch
+ * stamps an outline rectangle with its label text at its head. An activation
  * stamps a sharp pastel bar in its actor's colour, a note a sticky in the
  * note style, and a self-message a staircase loop leaving and returning to
- * the same lifeline. Paint order is participants, lifelines, activations,
- * notes, then messages; the mapping dispatcher stamps the title last. A
- * message naming an unknown actor stamps nothing.
+ * the same lifeline. Paint order is participants, blocks, lifelines,
+ * activations, notes, then messages; the mapping dispatcher stamps the title
+ * last. A message naming an unknown actor stamps nothing.
  */
 export const mapSequence = (
   diagram: SequenceDiagram,
@@ -111,6 +123,44 @@ export const mapSequence = (
       },
     ];
   });
+
+  const blocks: (FigureShape | TextShape)[] = layout.blocks.flatMap(
+    (placement) => [
+      {
+        h: placement.h,
+        id: nextId('rectangle', used),
+        kind: 'rectangle',
+        locked: false,
+        opacity: 1,
+        parentId: frame.id,
+        rotation: 0,
+        style: {
+          ...style,
+          corner: 'sharp',
+          fillStyle: 'outline',
+          strokeWidth: BLOCK_STROKE_WIDTH,
+        },
+        w: placement.w,
+        x: placement.x,
+        y: placement.y,
+      },
+      {
+        h: 18,
+        id: nextId('text', used),
+        kind: 'text',
+        locked: false,
+        opacity: 1,
+        parentId: frame.id,
+        rotation: 0,
+        style,
+        text: blockTextOf(placement.block),
+        textStyle: { align: 'left', size: 13, valign: 'top' },
+        w: placement.w - 16,
+        x: placement.x + 8,
+        y: placement.y + 6,
+      },
+    ]
+  );
 
   const lifelines: ConnectorShape[] = [...participantByActor.values()].map(
     ({ id: shapeId, placement }) => {
@@ -238,5 +288,12 @@ export const mapSequence = (
     ];
   });
 
-  return [...participants, ...lifelines, ...activations, ...notes, ...messages];
+  return [
+    ...participants,
+    ...blocks,
+    ...lifelines,
+    ...activations,
+    ...notes,
+    ...messages,
+  ];
 };
