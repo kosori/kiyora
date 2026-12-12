@@ -127,6 +127,12 @@ export const EditorShell = ({
     setImportSignal((value) => value + 1);
   }, []);
 
+  const editAsCode = useCallback((frameId: string) => {
+    setLinkedFrameId(frameId);
+    setDismissedFrameId(null);
+    setPanel('code');
+  }, []);
+
   return (
     <>
       <a
@@ -139,6 +145,7 @@ export const EditorShell = ({
       <SelectionAnnouncer />
       <div className='relative h-svh w-full overflow-hidden'>
         <BoardCanvas
+          onEditAsCode={editAsCode}
           onImportFile={openImport}
           onOpenCode={openCode}
           onOpenDeck={openDeck}

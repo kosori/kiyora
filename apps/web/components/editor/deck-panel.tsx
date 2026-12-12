@@ -40,6 +40,10 @@ export const DeckPanel = () => {
         editor.startPresent();
         return;
       }
+      if (action === 'present-from') {
+        editor.startPresent(Number(index));
+        return;
+      }
       if (action === 'template' && template !== undefined) {
         editor.addSlideFromTemplate(template);
         return;
@@ -145,7 +149,24 @@ export const DeckPanel = () => {
                   frameId={entry.frame.id}
                   notes={entry.slide.notes}
                 />
-                <div className='mt-1 flex gap-0.5'>
+                <div className='mt-1 flex flex-wrap gap-0.5'>
+                  {playable.findIndex(
+                    (played) => played.frame.id === entry.frame.id
+                  ) >= 0 ? (
+                    <Button
+                      data-action='present-from'
+                      data-frame-id={entry.frame.id}
+                      data-index={playable.findIndex(
+                        (played) => played.frame.id === entry.frame.id
+                      )}
+                      data-testid='present-from'
+                      onClick={onAction}
+                      size='xs'
+                      variant='ghost'
+                    >
+                      Present from here
+                    </Button>
+                  ) : null}
                   <Button
                     data-action='skip'
                     data-frame-id={entry.frame.id}

@@ -29,6 +29,7 @@ const nudgeBinding = (
 export const EDIT_BINDINGS: readonly Binding[] = [
   { command: { kind: 'tool', tool: 'select' }, key: 'v' },
   { command: { kind: 'tool', tool: 'rectangle' }, key: 'r' },
+  { command: { kind: 'tool', tool: 'ellipse' }, key: 'o' },
   { command: { kind: 'tool', tool: 'text' }, key: 't' },
   { command: { kind: 'tool', tool: 'connector' }, key: 'c' },
   { command: { kind: 'tool', tool: 'sticky' }, key: 's' },
@@ -48,6 +49,30 @@ export const EDIT_BINDINGS: readonly Binding[] = [
   {
     command: { action: 'zoom-out', kind: 'camera' },
     key: '-',
+    preventDefault: true,
+  },
+  {
+    command: { action: 'fit', kind: 'camera' },
+    key: '1',
+    modifiers: { shift: 'required' },
+    preventDefault: true,
+  },
+  {
+    command: { action: 'focus-selection', kind: 'camera' },
+    key: '2',
+    modifiers: { shift: 'required' },
+    preventDefault: true,
+  },
+  {
+    command: { action: 'reset', kind: 'camera' },
+    key: '0',
+    modifiers: { shift: 'required' },
+    preventDefault: true,
+  },
+  {
+    command: { action: 'reset', kind: 'camera' },
+    key: '0',
+    modifiers: { command: 'required' },
     preventDefault: true,
   },
   {
@@ -78,6 +103,18 @@ export const EDIT_BINDINGS: readonly Binding[] = [
   },
   { command: { kind: 'lock' }, key: 'l' },
   { command: { kind: 'zen' }, key: '\\' },
+  {
+    command: { kind: 'zen' },
+    key: 'z',
+    modifiers: { alt: 'required' },
+    preventDefault: true,
+  },
+  {
+    command: { kind: 'open-file' },
+    key: 'o',
+    modifiers: { command: 'required' },
+    preventDefault: true,
+  },
   {
     command: { kind: 'bring-forward' },
     key: ']',
@@ -185,6 +222,7 @@ const nudgeCommands = (coarse: boolean): Command[] =>
 export const EDIT_ROWS: readonly ShortcutRow[] = [
   row({ kind: 'tool', tool: 'select' }, 'Tools', 'Select'),
   row({ kind: 'tool', tool: 'rectangle' }, 'Tools', 'Rectangle'),
+  row({ kind: 'tool', tool: 'ellipse' }, 'Tools', 'Ellipse'),
   row({ kind: 'tool', tool: 'text' }, 'Tools', 'Text'),
   row({ kind: 'tool', tool: 'connector' }, 'Tools', 'Connector'),
   row({ kind: 'delete' }, 'Selection', 'Delete'),
@@ -195,6 +233,14 @@ export const EDIT_ROWS: readonly ShortcutRow[] = [
   row({ action: 'pan', kind: 'camera' }, 'View', 'Pan (hold)'),
   row({ action: 'zoom-in', kind: 'camera' }, 'View', 'Zoom in'),
   row({ action: 'zoom-out', kind: 'camera' }, 'View', 'Zoom out'),
+  row({ action: 'fit', kind: 'camera' }, 'View', 'Zoom to fit'),
+  row(
+    { action: 'focus-selection', kind: 'camera' },
+    'View',
+    'Zoom to selection'
+  ),
+  row({ action: 'reset', kind: 'camera' }, 'View', 'Reset view'),
+  row({ kind: 'open-file' }, 'File', 'Open file'),
   row({ kind: 'find' }, 'View', 'Find on board'),
   row({ kind: 'zen' }, 'View', 'Zen mode'),
   {

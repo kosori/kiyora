@@ -289,3 +289,17 @@ test('the presenting keys are in the reference, read from the keymap', async ({
     'ESC'
   );
 });
+
+test('present from here starts presenting at that slide', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('template-title').click();
+  await page.getByTestId('template-blank').click();
+
+  await slides(page).nth(1).getByTestId('present-from').click();
+
+  await expect(page.getByTestId('present-overlay')).toBeVisible();
+  await expect(page.getByTestId('present-counter')).toHaveText('2 / 2');
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('present-overlay')).toBeHidden();
+});

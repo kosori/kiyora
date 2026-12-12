@@ -76,7 +76,7 @@ const clipboardPngSize = (page: Page) =>
     return { height: bitmap.height, width: bitmap.width };
   });
 
-test('right-click on the selection opens the menu at the pointer, and empty canvas opens nothing', async ({
+test('right-click on the selection opens the menu at the pointer, and empty canvas opens the board menu', async ({
   page,
 }) => {
   await open(page);
@@ -99,7 +99,9 @@ test('right-click on the selection opens the menu at the pointer, and empty canv
   await expect(menu(page)).toBeHidden();
 
   await rightClick(page, { x: 600, y: 430 });
-  await expect(menu(page)).toBeHidden();
+  await expect(menu(page)).toBeVisible();
+  await expect(entry(page, 'Select all')).toBeEnabled();
+  await expect(entry(page, 'Cut')).toBeHidden();
 });
 
 test('an item runs the command the keyboard runs, and one undo takes it back', async ({
@@ -154,8 +156,8 @@ test('a locked shape offers unlock and no arrangement that would move it', async
   await rightClickStarter(page);
 
   await expect(entry(page, 'Unlock')).toBeEnabled();
-  await expect(entry(page, 'Align left')).toBeDisabled();
-  await expect(entry(page, 'Align bottom')).toBeDisabled();
+  await expect(entry(page, 'Align left')).toBeHidden();
+  await expect(entry(page, 'Cut')).toBeHidden();
 
   await entry(page, 'Unlock').click();
 
@@ -372,4 +374,70 @@ test('near the right edge the menu slides left so it stays inside the canvas', a
 
   await entry(page, 'Delete').click();
   await expect(shapeWith(page, drawn)).toBeHidden();
+});
+
+test('right-click on empty canvas selects all from its board menu', async ({
+  page,
+}) => {
+  await open(page);
+
+  await rightClick(page, { x: 600, y: 430 });
+  await expect(menu(page)).toBeVisible();
+
+  await entry(page, 'Select all').click();
+
+  await expect(menu(page)).toBeHidden();
+  await expect(page.getByTestId('selection-announcer')).toHaveText(
+    'Rectangle selected, 1 of 1'
+  );
+  await expect(page.getByTestId('selection-frame')).toHaveAttribute('x', '80');
+});
+
+test('a shape locked from the menu offers only Unlock on the next right-click', async ({
+  page,
+}) => {
+  await open(page);
+  await selectStarter(page);
+  await rightClickStarter(page);
+
+  await entry(page, 'Lock').click();
+  await expect(page.getByTestId('lock-toggle')).toHaveAttribute(
+    'aria-label',
+    'Unlock'
+  );
+
+  await rightClickStarter(page);
+
+  await expect(entry(page, 'Unlock')).toBeEnabled();
+  await expect(entry(page, 'Cut')).toBeHidden();
+  await expect(entry(page, 'Delete')).toBeHidden();
+
+  await entry(page, 'Unlock').click();
+  await expect(page.getByTestId('lock-toggle')).toHaveAttribute(
+    'aria-label',
+    'Lock'
+  );
+});
+
+test('right-click inside a frame opens Edit as code, linked in the panel', async ({
+  page,
+}) => {
+  await open(page);
+  const box = await canvasBox(page);
+
+  await page.keyboard.press('f');
+  await page.mouse.move(box.x + 100, box.y + 300);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 500, box.y + 400);
+  await page.mouse.up();
+  await page.keyboard.press('v');
+
+  await rightClick(page, { x: 430, y: 330 });
+  await expect(menu(page)).toBeVisible();
+
+  await entry(page, 'Edit as code').click();
+
+  await expect(page.getByTestId('code')).toBeVisible();
+  await expect(page.getByTestId('code-link')).toContainText('Editing');
+  await expect(page.getByTestId('code-source')).toBeFocused();
 });

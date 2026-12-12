@@ -7,7 +7,14 @@ import type { Tool } from './tools';
  * union: a test walks this list, so an action added to the surface without a key
  * and a reference row fails rather than quietly working behind the dialog's back.
  */
-export const CAMERA_ACTIONS = ['pan', 'zoom-in', 'zoom-out'] as const;
+export const CAMERA_ACTIONS = [
+  'pan',
+  'zoom-in',
+  'zoom-out',
+  'fit',
+  'focus-selection',
+  'reset',
+] as const;
 
 /** What a camera key does. The surface supplies the anchor; the keymap supplies the action. */
 export type CameraAction = (typeof CAMERA_ACTIONS)[number];
@@ -22,6 +29,8 @@ export type Command =
   | { kind: 'show-shortcuts' }
   | { kind: 'palette' }
   | { kind: 'camera'; action: CameraAction }
+  | { kind: 'select-all' }
+  | { kind: 'open-file' }
   | { kind: 'nudge'; dx: number; dy: number; coarse: boolean }
   | { kind: 'navigate-enter' }
   | { kind: 'navigate-exit' }

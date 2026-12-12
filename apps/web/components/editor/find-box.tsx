@@ -68,7 +68,11 @@ export const FindBox = ({ onClose, viewport }: Props) => {
       if (event.key === 'Enter') {
         event.preventDefault();
         if (matches.length > 0) {
-          setIndex((current) => (current + 1) % matches.length);
+          setIndex((current) =>
+            event.shiftKey
+              ? (current - 1 + matches.length) % matches.length
+              : (current + 1) % matches.length
+          );
         }
         return;
       }
@@ -84,18 +88,30 @@ export const FindBox = ({ onClose, viewport }: Props) => {
       className='absolute top-3 left-1/2 z-30 w-72 -translate-x-1/2 rounded-lg border border-border bg-background/95 p-1.5 shadow-sm backdrop-blur'
       data-testid='find'
     >
-      <input
-        aria-label='Find on board'
-        autoComplete='off'
-        className='w-full bg-transparent px-2 py-1 text-foreground text-sm outline-none placeholder:text-muted-foreground'
-        data-testid='find-input'
-        onChange={onChange}
-        onKeyDown={onKeyDown}
-        placeholder='Find authored text'
-        ref={input}
-        type='search'
-        value={query}
-      />
+      <div className='flex items-center gap-1'>
+        <input
+          aria-label='Find on board'
+          autoComplete='off'
+          className='min-w-0 flex-1 bg-transparent px-2 py-1 text-foreground text-sm outline-none placeholder:text-muted-foreground'
+          data-testid='find-input'
+          onChange={onChange}
+          onKeyDown={onKeyDown}
+          placeholder='Find authored text'
+          ref={input}
+          type='search'
+          value={query}
+        />
+        {query === '' ? null : (
+          <span
+            className='shrink-0 px-1 text-muted-foreground text-xs tabular-nums'
+            data-testid='find-count'
+          >
+            {matches.length === 0
+              ? '0 / 0'
+              : `${index + 1} / ${matches.length}`}
+          </span>
+        )}
+      </div>
     </div>
   );
 };

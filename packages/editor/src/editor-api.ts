@@ -322,8 +322,8 @@ export type Editor = {
   getPresent: () => PresentState;
   /** Subscribes to presentation changes. Returns the unsubscribe. */
   subscribePresent: (listener: () => void) => () => void;
-  /** Starts presenting at the first slide presenting plays. Does nothing with none. */
-  startPresent: () => void;
+  /** Starts presenting at `index` among the slides presenting plays. Does nothing with none. */
+  startPresent: (index?: number) => void;
   /** Leaves presenting and returns to editing. Changes nothing on the board. */
   stopPresent: () => void;
   /** Advances one slide, clamped at the last, so a held key cannot run off the deck. */

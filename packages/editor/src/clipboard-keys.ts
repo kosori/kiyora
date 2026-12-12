@@ -38,6 +38,12 @@ export const CLIPBOARD_BINDINGS: readonly Binding[] = [
     modifiers: { command: 'required' },
     preventDefault: true,
   },
+  {
+    command: { kind: 'select-all' },
+    key: 'a',
+    modifiers: { command: 'required', shift: 'forbidden' },
+    preventDefault: true,
+  },
 ];
 
 /** One clipboard command, for a row that names it. */
@@ -54,4 +60,9 @@ export const CLIPBOARD_ROWS: readonly ShortcutRow[] = [
   row({ kind: 'copy-png' }, 'Copy as PNG'),
   row({ kind: 'cut' }, 'Cut'),
   row({ kind: 'paste' }, 'Paste'),
+  {
+    commands: [{ kind: 'select-all' }],
+    group: 'Selection',
+    label: 'Select all',
+  },
 ];

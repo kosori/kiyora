@@ -2,6 +2,7 @@
 
 import {
   type CommandHost,
+  type ContextMenuHit,
   commandId,
   contextMenu,
   type ContextMenuItem as MenuItem,
@@ -40,6 +41,7 @@ type Props = {
   at: { x: number; y: number };
   /** The app's side of the dispatch, for the commands the engine cannot finish alone. */
   host: CommandHost;
+  hit?: ContextMenuHit;
   onClose: () => void;
 };
 
@@ -101,7 +103,7 @@ const place = (
  * upward when that side has more room, and scrolls with a visible bar when the
  * entries are taller than any side allows.
  */
-export const ContextMenu = ({ at, host, onClose }: Props) => {
+export const ContextMenu = ({ at, hit, host, onClose }: Props) => {
   const editor = useEditor();
   const board = useBoard();
   const selection = useSelection();
@@ -110,6 +112,7 @@ export const ContextMenu = ({ at, host, onClose }: Props) => {
   const sections = contextMenu({
     board,
     canPaste: editor.canPaste(),
+    hit,
     selection,
   });
 
@@ -151,6 +154,10 @@ export const ContextMenu = ({ at, host, onClose }: Props) => {
         return;
       }
       onClose();
+      if (item.type === 'app') {
+        host.onEditAsCode(item.frameId);
+        return;
+      }
       runCommand(item.command, { editor, host });
     },
     [editor, host, onClose]
@@ -216,7 +223,11 @@ export const ContextMenu = ({ at, host, onClose }: Props) => {
           {section.items.map((item) => (
             <ContextMenuItem
               item={item}
-              key={commandId(item.command)}
+              key={
+                item.type === 'app'
+                  ? `app-${item.kind}-${item.frameId}`
+                  : commandId(item.command)
+              }
               onChoose={choose}
             />
           ))}

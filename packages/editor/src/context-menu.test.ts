@@ -62,7 +62,7 @@ const itemOf = (
   canPaste = false
 ): ContextMenuItem => {
   const found = itemsOf(editor, canPaste).find(
-    (item) => commandId(item.command) === id
+    (item) => item.type === 'command' && commandId(item.command) === id
   );
   if (found === undefined) {
     throw new Error(`the menu does not offer ${id}`);
@@ -72,7 +72,9 @@ const itemOf = (
 
 /** The ids the menu offers, in reading order. */
 const idsOf = (editor: Editor, canPaste = false): string[] =>
-  itemsOf(editor, canPaste).map((item) => commandId(item.command));
+  itemsOf(editor, canPaste).flatMap((item) =>
+    item.type === 'command' ? [commandId(item.command)] : []
+  );
 
 describe('the context menu', () => {
   it('offers cut, copy, duplicate, paste, delete, group, lock, align and order', () => {
@@ -113,7 +115,9 @@ describe('the context menu', () => {
 
     expect(itemsOf(editor, true).length).toBeGreaterThan(0);
     for (const item of itemsOf(editor, true)) {
-      expect(dispatched.has(item.command.kind)).toBe(true);
+      if (item.type === 'command') {
+        expect(dispatched.has(item.command.kind)).toBe(true);
+      }
     }
   });
 

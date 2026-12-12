@@ -79,6 +79,7 @@ export {
   setMembership,
 } from './containment';
 export {
+  type ContextMenuHit,
   type ContextMenuItem,
   type ContextMenuSection,
   type ContextMenuState,

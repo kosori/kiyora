@@ -1,8 +1,10 @@
 'use client';
 
+import { parse } from '@kiyora/dsl';
 import type {
   KeyboardEvent,
   ChangeEvent as ReactChangeEvent,
+  MouseEvent as ReactMouseEvent,
   Ref,
 } from 'react';
 import {
@@ -12,6 +14,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { type SuggestionItem, suggestionsFor } from './code-autocomplete';
 import {
   highlightSource,
   type SourceToken,
@@ -36,6 +39,39 @@ type Props = {
 
 /** The text layer both the coloured backdrop and the textarea share. */
 const LAYER_CLASS = 'p-2 font-mono text-xs leading-5 whitespace-pre';
+
+/** The id of the completion listbox, named by the textarea's combobox. */
+const LIST_ID = 'code-ac-list';
+
+/** An open completion list: its items, the active one, and where an accept replaces from. */
+type Popup = {
+  activeIndex: number;
+  items: readonly SuggestionItem[];
+  replaceFrom: number;
+};
+
+/** The graph node labels a source parses to, or none for another diagram kind. */
+const nodeNamesOf = (text: string): string[] => {
+  const { diagram } = parse(text);
+
+  return diagram.kind === 'graph'
+    ? diagram.nodes.map((node) => node.label)
+    : [];
+};
+
+/** The caret's zero-based line and column in `text`. */
+const caretAt = (
+  text: string,
+  caret: number
+): { column: number; line: number } => {
+  const before = text.slice(0, caret);
+  const lineStart = before.lastIndexOf('\n') + 1;
+
+  return {
+    column: caret - lineStart,
+    line: before.split('\n').length - 1,
+  };
+};
 
 /** The drawing ink of each token kind over the panel's card. */
 const TOKEN_CLASS: Record<SourceTokenKind, string> = {
@@ -104,11 +140,56 @@ export const SourceEditor = ({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const backdropRef = useRef<HTMLPreElement>(null);
   const [composing, setComposing] = useState(false);
+  const [popup, setPopup] = useState<Popup | null>(null);
+  const [suppressedAt, setSuppressedAt] = useState<{
+    caret: number;
+    value: string;
+  } | null>(null);
+  const [caretPos, setCaretPos] = useState({ column: 0, line: 0 });
   const lines = useMemo(() => highlightSource(value), [value]);
 
-  /** Forwards the textarea's text on a change. */
+  /** Accepts one completion: replaces its token, then puts the caret after the insert. */
+  const accept = (item: SuggestionItem, from: number) => {
+    const textarea = textareaRef.current;
+    const caret = textarea?.selectionStart ?? caretPos.column;
+    const next = value.slice(0, from) + item.insert + value.slice(caret);
+    onChange(next);
+    setPopup(null);
+    const position = from + item.insert.length;
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+      textareaRef.current?.setSelectionRange(position, position);
+      setCaretPos(caretAt(next, position));
+    });
+  };
+
+  /** Forwards the textarea's text on a change, opening completions at the new caret. */
   const onTextChange = (event: ReactChangeEvent<HTMLTextAreaElement>) => {
-    onChange(event.target.value);
+    const next = event.target.value;
+    const caret = event.target.selectionStart ?? next.length;
+    setCaretPos(caretAt(next, caret));
+    const composingEvent = event.nativeEvent as InputEvent;
+    if (!(composingEvent.isComposing || composing)) {
+      const suggestions = suggestionsFor(next, caret, nodeNamesOf(next));
+      const suppressed =
+        suppressedAt?.value === next && suppressedAt.caret === caret;
+      if (suggestions !== null && !suppressed) {
+        setPopup({
+          activeIndex: 0,
+          items: suggestions.items,
+          replaceFrom: suggestions.replaceFrom,
+        });
+      } else if (suggestions === null) {
+        setPopup(null);
+      }
+    }
+    onChange(next);
+  };
+
+  /** Keeps the listbox under the caret after a click or an arrow move. */
+  const onSelect = () => {
+    const caret = textareaRef.current?.selectionStart ?? 0;
+    setCaretPos(caretAt(value, caret));
   };
 
   /** Marks the composition's start, hiding the backdrop until it ends. */
@@ -116,6 +197,83 @@ export const SourceEditor = ({
 
   /** Marks the composition's end, bringing the backdrop back. */
   const onCompositionEnd = () => setComposing(false);
+
+  /** Accepts one listed completion with the mouse, keeping the textarea's focus. */
+  const onOptionMouseDown =
+    (item: SuggestionItem, from: number) =>
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      accept(item, from);
+    };
+
+  /**
+   * The listbox's keys, before the panel's. Mod+Enter is the panel's apply and
+   * is never consumed here, so it bubbles on to the panel handler unchanged;
+   * while the list is open the arrows cycle it, Enter accepts the active item,
+   * Tab accepts the first, and Escape closes it until the text or caret moves.
+   */
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      onKeyDown?.(event);
+      return;
+    }
+    if (
+      event.ctrlKey &&
+      !event.metaKey &&
+      (event.code === 'Space' || event.key === ' ')
+    ) {
+      event.preventDefault();
+      const caret = event.currentTarget.selectionStart ?? value.length;
+      const suggestions = suggestionsFor(value, caret, nodeNamesOf(value));
+      setSuppressedAt(null);
+      if (suggestions !== null) {
+        setPopup({
+          activeIndex: 0,
+          items: suggestions.items,
+          replaceFrom: suggestions.replaceFrom,
+        });
+      }
+      return;
+    }
+    if (popup !== null && popup.items.length > 0) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        setPopup({
+          ...popup,
+          activeIndex:
+            (popup.activeIndex + step + popup.items.length) %
+            popup.items.length,
+        });
+        return;
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        const item = popup.items[popup.activeIndex];
+        if (item !== undefined) {
+          accept(item, popup.replaceFrom);
+        }
+        return;
+      }
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        const [item] = popup.items;
+        if (item !== undefined) {
+          accept(item, popup.replaceFrom);
+        }
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        const caret = event.currentTarget.selectionStart ?? value.length;
+        setSuppressedAt({ caret, value });
+        setPopup(null);
+        return;
+      }
+    }
+    onKeyDown?.(event);
+  };
 
   /** Mirrors the textarea's scroll onto the backdrop. */
   const syncScroll = useCallback(() => {
@@ -177,6 +335,12 @@ export const SourceEditor = ({
         ))}
       </pre>
       <textarea
+        aria-activedescendant={
+          popup === null ? undefined : `code-ac-${popup.activeIndex}`
+        }
+        aria-autocomplete='list'
+        aria-controls={LIST_ID}
+        aria-expanded={popup !== null}
         aria-label='Source'
         className={`${LAYER_CLASS} absolute inset-0 resize-none overflow-auto bg-transparent outline-none selection:bg-blue-500/30 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 ${
           composing ? 'text-inherit' : 'text-transparent caret-current'
@@ -185,14 +349,44 @@ export const SourceEditor = ({
         onChange={onTextChange}
         onCompositionEnd={onCompositionEnd}
         onCompositionStart={onCompositionStart}
-        onKeyDown={onKeyDown}
+        onKeyDown={handleKeyDown}
         onScroll={syncScroll}
+        onSelect={onSelect}
         ref={textareaRef}
+        role='combobox'
         spellCheck={false}
         style={{ tabSize: 2 }}
         value={value}
         wrap='off'
       />
+      {popup === null || popup.items.length === 0 ? null : (
+        <div
+          aria-label='Suggestions'
+          className='absolute z-20 max-h-40 min-w-36 overflow-y-auto rounded border border-border bg-background py-1 shadow-md'
+          id={LIST_ID}
+          role='listbox'
+          style={{
+            left: `calc(0.5rem + ${caretPos.column}ch)`,
+            top: `calc(0.5rem + ${(caretPos.line + 1) * 20}px)`,
+          }}
+        >
+          {popup.items.map((item, index) => (
+            <div
+              aria-selected={index === popup.activeIndex}
+              className={`cursor-pointer px-2 py-0.5 font-mono text-xs ${
+                index === popup.activeIndex ? 'bg-muted' : ''
+              }`}
+              id={`code-ac-${index}`}
+              key={`${item.label}-${index}`}
+              onMouseDown={onOptionMouseDown(item, popup.replaceFrom)}
+              role='option'
+              tabIndex={-1}
+            >
+              {item.insert}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

@@ -21,9 +21,17 @@ export const ContextMenuItem = ({ item, onChoose }: Props) => {
 
   return (
     <Button
-      aria-keyshortcuts={keyshortcutsFor(item.command, platform)}
+      aria-keyshortcuts={
+        item.type === 'command'
+          ? keyshortcutsFor(item.command, platform)
+          : undefined
+      }
       className='w-full justify-start font-normal'
-      data-testid={`context-menu-${commandId(item.command)}`}
+      data-testid={
+        item.type === 'command'
+          ? `context-menu-${commandId(item.command)}`
+          : 'context-menu-edit-as-code'
+      }
       disabled={item.disabled}
       onClick={choose}
       role='menuitem'

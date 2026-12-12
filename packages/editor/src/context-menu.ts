@@ -15,12 +15,16 @@ import {
  * surface renders it, and a new entry is one line.
  */
 
-/** One entry: the command it runs, its copy, and whether it can run now. */
-export type ContextMenuItem = {
-  command: Command;
-  disabled: boolean;
-  label: string;
-};
+/** One entry: a command it runs, or an app action, with copy and whether it can run now. */
+export type ContextMenuItem =
+  | { command: Command; disabled: boolean; label: string; type: 'command' }
+  | {
+      disabled: boolean;
+      frameId: string;
+      kind: 'edit-as-code';
+      label: string;
+      type: 'app';
+    };
 
 /** One titled group of entries, in reading order. */
 export type ContextMenuSection = {
@@ -28,11 +32,18 @@ export type ContextMenuSection = {
   label: string;
 };
 
+/** What the pointer hit when the menu opened, so the menu can offer only what that hit allows. */
+export type ContextMenuHit = {
+  frameId?: string;
+  kind: 'empty' | 'shape' | 'frame' | 'generated' | 'connector' | 'locked';
+};
+
 /** What the menu reads to decide what is available: never a board write. */
 export type ContextMenuState = {
   board: Board;
   /** Whether the clipboard holds a fragment, so paste has somewhere to go. */
   canPaste: boolean;
+  hit?: ContextMenuHit;
   selection: Selection;
 };
 
@@ -40,6 +51,7 @@ export type ContextMenuState = {
 export const contextMenu = ({
   board,
   canPaste,
+  hit,
   selection,
 }: ContextMenuState): ContextMenuSection[] => {
   const hasSelection = selection.length > 0;
@@ -54,7 +66,34 @@ export const contextMenu = ({
     command: Command,
     label: string,
     disabled = false
-  ): ContextMenuItem => ({ command, disabled, label });
+  ): ContextMenuItem => ({ command, disabled, label, type: 'command' });
+
+  if (hit?.kind === 'locked') {
+    return [
+      {
+        items: [entry({ kind: 'lock' }, 'Unlock')],
+        label: 'Selection',
+      },
+    ];
+  }
+
+  // Empty canvas offers no paste (paste-at-point does not exist), clear (which
+  // needs confirm infra), export or toggles: only selecting everything and the
+  // camera, which need no target at the pointer.
+  if (hit?.kind === 'empty') {
+    const empty = board.shapes.length === 0;
+
+    return [
+      {
+        items: [
+          entry({ kind: 'select-all' }, 'Select all', empty),
+          entry({ action: 'fit', kind: 'camera' }, 'Zoom to fit', empty),
+          entry({ action: 'reset', kind: 'camera' }, 'Reset 100%', empty),
+        ],
+        label: 'Board',
+      },
+    ];
+  }
 
   return [
     {
@@ -108,5 +147,22 @@ export const contextMenu = ({
       ],
       label: 'Order',
     },
+    ...((hit?.kind === 'frame' || hit?.kind === 'generated') &&
+    hit.frameId !== undefined
+      ? [
+          {
+            items: [
+              {
+                disabled: false,
+                frameId: hit.frameId,
+                kind: 'edit-as-code',
+                label: 'Edit as code',
+                type: 'app',
+              } satisfies ContextMenuItem,
+            ],
+            label: 'Frame',
+          },
+        ]
+      : []),
   ];
 };

@@ -67,6 +67,10 @@ export const CameraControls = ({
       </Button>
       <span aria-hidden='true' className='mx-1 h-4 w-px bg-border' />
       <Button
+        aria-keyshortcuts={keyshortcutsFor(
+          { action: 'fit', kind: 'camera' },
+          platform
+        )}
         aria-label='Zoom to fit'
         className='chrome-icon'
         data-testid='fit'
@@ -78,6 +82,10 @@ export const CameraControls = ({
         <IconMaximize />
       </Button>
       <Button
+        aria-keyshortcuts={keyshortcutsFor(
+          { action: 'reset', kind: 'camera' },
+          platform
+        )}
         aria-label='Reset view'
         className='chrome-icon'
         data-testid='reset'
