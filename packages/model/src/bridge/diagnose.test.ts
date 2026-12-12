@@ -119,7 +119,7 @@ describe('diagnosing a source', () => {
     const diagnostics = diagnoseSource(source);
 
     expect(diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
-      "mindmap levels beyond 6 aren't folded",
+      "mindmap levels beyond 6 aren't drawn",
     ]);
     expect(diagnostics[0]?.code).toBe('attribute-ignored');
     expect(diagnostics[0]?.severity).toBe('warning');

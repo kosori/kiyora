@@ -178,7 +178,7 @@ describe('the figure vocabulary', () => {
     }
   );
 
-  it('draws the queue as a horizontal cylinder with a stroke-only rim', () => {
+  it('draws the queue as a horizontal cylinder with stroke-only rims', () => {
     const paint = paintShape(figure('queue'), { theme: 'light' });
 
     expect(paint.paths[0]).toEqual({
@@ -193,6 +193,13 @@ describe('the figure vocabulary', () => {
       stroke: '#1e1e1e',
       strokeWidth: 2,
     });
+    expect(paint.paths[2]).toEqual({
+      d: 'M 100.8 0 C 90.196 0 81.6 17.909 81.6 40 C 81.6 62.091 90.196 80 100.8 80',
+      fill: 'none',
+      stroke: '#1e1e1e',
+      strokeWidth: 2,
+    });
+    expect(paint.paths).toHaveLength(3);
   });
 });
 

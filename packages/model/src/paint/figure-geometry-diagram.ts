@@ -248,6 +248,7 @@ export const DIAGRAM_GEOMETRY = {
     const kx = QUEUE_CAP * KAPPA;
     const ky = 0.5 * KAPPA;
     const right = 1 - QUEUE_CAP;
+    const rightBulge = 1 - QUEUE_CAP * 2;
 
     return [
       solid(
@@ -276,6 +277,18 @@ export const DIAGRAM_GEOMETRY = {
             [QUEUE_CAP + kx, 1],
             [QUEUE_CAP, 1]
           ),
+        ].join(' ')
+      ),
+      strokeOnly(
+        [
+          moveTo(shape, [right, 0]),
+          curveTo(
+            shape,
+            [right - kx, 0],
+            [rightBulge, 0.5 - ky],
+            [rightBulge, 0.5]
+          ),
+          curveTo(shape, [rightBulge, 0.5 + ky], [right - kx, 1], [right, 1]),
         ].join(' ')
       ),
     ];

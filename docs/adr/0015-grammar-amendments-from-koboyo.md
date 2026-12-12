@@ -42,8 +42,9 @@ Recorded ahead of their slices: each entry is probed Koboyo behaviour the polish
 - **A11 — Schema v5, one bump.** A single bump carries an anchor offset field (the sequence desync) and a `staircase` route enum (self-calls). Explicitly not riders: a `textColour` field (derived contrast paint instead), connector end labels (the CLI proves Koboyo has none), a badge-inside enum, and a stadium figure.
   Evidence: code — sequence anchor desync and self-call routing in the current paint path; CLI probe — no connector end labels upstream.
 
-## Polish-3 amendments (A12)
+## Polish-3 amendments (A12–A13)
 
 Recorded ahead of its slice, for the same reason as A6–A11; this entry supersedes the trailing-text non-goal above.
 
 - **A12 — First-token refusals.** Unsupported headers refuse by first token, with or without trailing arguments, at the first token's span, instead of misparsing as graph nodes: the bridge refuses its Mermaid set (case-sensitive, plus `^C4[A-Z]`) with a Mermaid message, and the native words (`gantt`, `timeline`, `venn`, `matrix`, `cycle`, `funnel`, `pyramid`, `wireframe`, …) and `chart <kind>` refuse as `unsupported family "<word>"`. Matching is exact-case for the native words — a lowercase `timeline` header refuses, a capitalised `Timeline` node draws — but the hijack stands: a lowercase native word opening a declaration line (`timeline = X`, `venn -> db`) is a node only when an edge/declaration token follows it, so other lowercase-word lines are refused rather than drawn. The camelCase Mermaid set is bridge-only; the DSL mirror covers the lowercase native and chart rules alone, so `parse()` by itself still misparses a camelCase Mermaid header as a graph — pre-existing, and the bridge catches it.
+- **A13 — Group label constants.** A labelled group's label paints at 14px in the palette gray, flush-left with the container edge. These are Kiyora's own visual judgement (invariant 3), not a measurement copied from Koboyo; the 24-high label strip they sit in is unchanged.

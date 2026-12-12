@@ -1,5 +1,5 @@
 import type { GroupShape, Shape } from '../board/schema';
-import { textInBox } from '../text/layout';
+import { TEXT_PADDING, textInBox } from '../text/layout';
 import { boxPath } from './box';
 import { shapeBounds } from './figures';
 import { GROUP_ALPHA, GROUP_LABEL_STRIP } from './group-box';
@@ -43,12 +43,18 @@ export const paintGroupContainer = (
       ? roundedRect(pseudo, Math.min(12, Math.min(pseudo.w, pseudo.h) / 2))
       : base.d;
   const ink = paintColour(FOREGROUND, context.theme, group.opacity);
+  const labelInk = paintColour('gray', context.theme, group.opacity);
   const text = textInBox(
-    { h: GROUP_LABEL_STRIP, w: bounds.w, x: bounds.x, y: bounds.y },
+    {
+      h: GROUP_LABEL_STRIP,
+      w: bounds.w,
+      x: bounds.x - TEXT_PADDING,
+      y: bounds.y,
+    },
     group.text ?? '',
-    { align: 'left', size: 12, valign: 'bottom' },
+    { align: 'left', size: 14, valign: 'bottom' },
     context.measure,
-    ink
+    labelInk
   );
 
   return {

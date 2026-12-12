@@ -29,6 +29,22 @@ import { nodeStyle } from './vocabulary';
 type Inherited = { color?: Color; fill?: Fill };
 
 /**
+ * A clone of `branch` folded at depth six: nodes at depth six or shallower
+ * stay, deeper nodes are dropped by emptying the children of a depth-six
+ * branch. The input is never mutated.
+ */
+export const prunedBranch = (
+  branch: MindMapBranch,
+  depth: number
+): MindMapBranch => ({
+  ...branch,
+  children:
+    depth >= 6
+      ? []
+      : branch.children.map((child) => prunedBranch(child, depth + 1)),
+});
+
+/**
  * Maps a mindmap onto shapes inside its frame: a bold rounded rectangle for
  * the hub, a rounded rectangle per branch, and a straight connector anchored
  * to the sides the two shapes face each other on, all parented flat to the
@@ -51,7 +67,11 @@ export const mapMindmap = (
   insetTop: number = LAYOUT_INSET,
   measure?: Measurer
 ): Shape[] => {
-  const layout = layoutMindmap(diagram, frame, {
+  const pruned: MindMapDiagram = {
+    ...diagram,
+    root: prunedBranch(diagram.root, 0),
+  };
+  const layout = layoutMindmap(pruned, frame, {
     insetTop,
     ...(measure === undefined ? {} : { measure }),
   });
@@ -160,7 +180,7 @@ export const mapMindmap = (
     }
   };
 
-  stamp(diagram.root, '', {}, undefined, undefined, 0, undefined);
+  stamp(pruned.root, '', {}, undefined, undefined, 0, undefined);
 
   return [...shapes, ...connectors];
 };

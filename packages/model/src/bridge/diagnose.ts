@@ -89,7 +89,9 @@ const SEQUENCE_UNDRAWN = [
 
 /**
  * One warning per mindmap subtree running deeper than six levels, at the
- * branch where depth seven begins. The levels still stamp, unfolded.
+ * branch where depth seven begins. Those levels are not drawn: the warning
+ * stays as a deliberate honesty divergence (invariant 7) from Koboyo's
+ * silent truncation.
  */
 const mindmapDepthWarnings = (diagram: MindMapDiagram): Diagnostic[] => {
   const warnings: Diagnostic[] = [];
@@ -97,7 +99,7 @@ const mindmapDepthWarnings = (diagram: MindMapDiagram): Diagnostic[] => {
     if (depth === 7) {
       warnings.push({
         code: 'attribute-ignored',
-        message: "mindmap levels beyond 6 aren't folded",
+        message: "mindmap levels beyond 6 aren't drawn",
         severity: 'warning',
         span: branch.span,
       });
