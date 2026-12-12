@@ -160,7 +160,8 @@ export const mapSource = (
       frame,
       style,
       existing,
-      title === '' ? 0 : TITLE_SHIFT
+      title === '' ? 0 : TITLE_SHIFT,
+      options?.measure
     );
 
     return {

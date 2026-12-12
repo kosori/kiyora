@@ -44,6 +44,9 @@ const LABEL_CHIP_PAD_Y = 3;
 /** The corner radius, in board units, a label chip is drawn with. */
 const LABEL_CHIP_RADIUS = 2;
 
+/** The gap, in board units, between a crow-one head's two bars along the line. */
+const CROW_ONE_GAP = 6;
+
 const formatPoint = (point: Point): string =>
   `${formatNumber(point.x)} ${formatNumber(point.y)}`;
 
@@ -148,8 +151,10 @@ const headInk = (
     return { d: crowFoot(tip, angle, size), head: true };
   }
   if (head === 'crow-one') {
+    const centre = polar(tip, angle + Math.PI, size * 0.6);
+
     return {
-      d: barAt(polar(tip, angle + Math.PI, size * 0.6), angle, half),
+      d: `${barAt(polar(centre, angle + Math.PI, CROW_ONE_GAP / 2), angle, half)} ${barAt(polar(centre, angle, CROW_ONE_GAP / 2), angle, half)}`,
       head: true,
     };
   }

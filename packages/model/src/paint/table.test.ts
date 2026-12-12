@@ -1,12 +1,15 @@
 import {
   type Board,
+  HEADER_UNITS,
   type Measurer,
   type PaintContext,
   paintBoard,
   parseBoard,
+  rowHeightsOf,
   SCHEMA_VERSION,
   type Shape,
   type TableShape,
+  tableCellAt,
   tableCellBox,
   textOf,
 } from '@kiyora/model';
@@ -61,12 +64,12 @@ const board = (shapes: unknown[]): Board =>
   });
 
 describe('painting a table', () => {
-  it('divides its authored box evenly and marks the header row', () => {
+  it('gives the header row a taller share and marks it', () => {
     const paint = paintBoard(board([table()]), { ...light, measure: fake });
     const [node] = paint.children;
 
     expect(node?.paths).toContainEqual({
-      d: 'M 0 0 L 240 0 L 240 60 L 0 60 Z',
+      d: 'M 0 0 L 240 0 L 240 66.667 L 0 66.667 Z',
       fill: 'rgba(25, 113, 194, 0.35)',
     });
     expect(node?.paths).toContainEqual({
@@ -75,7 +78,7 @@ describe('painting a table', () => {
       strokeWidth: 1,
     });
     expect(node?.paths).toContainEqual({
-      d: 'M 0 60 L 240 60',
+      d: 'M 0 66.667 L 240 66.667',
       stroke: 'rgba(30, 30, 30, 0.25)',
       strokeWidth: 1,
     });
@@ -93,7 +96,7 @@ describe('painting a table', () => {
       strokeWidth: 2,
     });
     expect(node?.paths).toContainEqual({
-      d: 'M 0 0 L 240 0 L 240 60 L 0 60 Z',
+      d: 'M 0 0 L 240 0 L 240 66.667 L 0 66.667 Z',
       fill: 'rgba(25, 113, 194, 0.35)',
     });
   });
@@ -106,12 +109,12 @@ describe('painting a table', () => {
     );
 
     expect(tinted.children[0]?.paths).toContainEqual({
-      d: 'M 0 0 L 240 0 L 240 60 L 0 60 Z',
+      d: 'M 0 0 L 240 0 L 240 66.667 L 0 66.667 Z',
       fill: 'rgba(25, 113, 194, 0.35)',
     });
     expect(tinted.children[0]?.text?.[0]?.fill).toBe('#1e1e1e');
     expect(saturated.children[0]?.paths).toContainEqual({
-      d: 'M 0 0 L 240 0 L 240 60 L 0 60 Z',
+      d: 'M 0 0 L 240 0 L 240 66.667 L 0 66.667 Z',
       fill: '#1971c2',
     });
     expect(saturated.children[0]?.text?.[0]?.fill).toBe('#ffffff');
@@ -189,13 +192,97 @@ describe('painting a table', () => {
   });
 
   it('scales every cell with the authored box, so a resize carries the grid', () => {
-    const resized = table({ h: 200, w: 400 });
+    const resized = table({ h: 225, w: 400 });
 
     expect(tableCellBox(resized, 1, 1)).toEqual({
       h: 100,
       w: 200,
       x: 200,
-      y: 100,
+      y: 125,
     });
+  });
+
+  it('weights a header row at HEADER_UNITS shares against one per body row', () => {
+    const headed = table({
+      columns: 1,
+      h: 425,
+      rows: [['H'], ['a'], ['b'], ['c']],
+    });
+    const plain = table({
+      columns: 1,
+      h: 120,
+      headerRow: false,
+      rows: [['a'], ['b']],
+    });
+
+    expect(HEADER_UNITS).toBe(1.25);
+    expect(rowHeightsOf(headed)).toEqual([125, 100, 100, 100]);
+    expect(rowHeightsOf(plain)).toEqual([60, 60]);
+  });
+
+  it('places cells by cumulative heights, and a point lands back on its cell', () => {
+    const headed = table({
+      columns: 2,
+      h: 425,
+      rows: [
+        ['H1', 'H2'],
+        ['a', 'b'],
+        ['c', 'd'],
+        ['e', 'f'],
+      ],
+    });
+
+    expect(tableCellBox(headed, 0, 0)).toEqual({
+      h: 125,
+      w: 120,
+      x: 0,
+      y: 0,
+    });
+    expect(tableCellBox(headed, 2, 1)).toEqual({
+      h: 100,
+      w: 120,
+      x: 120,
+      y: 225,
+    });
+    // Inside the tall header, below where an even split would end it.
+    expect(tableCellAt(headed, { x: 10, y: 110 })).toEqual({
+      column: 0,
+      row: 0,
+    });
+    expect(tableCellAt(headed, { x: 10, y: 130 })).toEqual({
+      column: 0,
+      row: 1,
+    });
+    for (let row = 0; row < headed.rows.length; row += 1) {
+      for (let column = 0; column < headed.columns; column += 1) {
+        const box = tableCellBox(headed, row, column);
+
+        expect(
+          tableCellAt(headed, { x: box.x + box.w / 2, y: box.y + box.h / 2 })
+        ).toEqual({ column, row });
+      }
+    }
+  });
+
+  it('centres a header over the table while body words keep the table style', () => {
+    const entity = table({
+      columns: 1,
+      rows: [['Name'], ['Ada']],
+      textStyle: { align: 'left', size: 16, valign: 'middle' },
+    });
+    const paint = paintBoard(board([entity]), { ...light, measure: fake });
+    const [header, body] = paint.children[0]?.text ?? [];
+
+    expect(header).toMatchObject({ align: 'center', x: 120 });
+    expect(body).toMatchObject({ align: 'left', x: 8 });
+  });
+
+  it('keeps a manual table body centred, as its default style asks', () => {
+    const paint = paintBoard(board([table()]), { ...light, measure: fake });
+    const body = paint.children[0]?.text?.find((line) =>
+      line.runs.some((run) => run.text === 'Ada')
+    );
+
+    expect(body).toMatchObject({ align: 'center', x: 60 });
   });
 });
