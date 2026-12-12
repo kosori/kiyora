@@ -18,8 +18,8 @@ import {
   rankMainSizes,
 } from './sizing';
 
-/** The gap between two lane bands, in board units. */
-export const LANE_GAP = 40;
+/** The gap between two lane bands, in board units: the label strip's clearance, so a lane's label never sits on the previous band's bottom border. */
+export const LANE_GAP = 56;
 
 /** What a lane-major placement needs from the caller, all already resolved. */
 export type LanePlacementInput = {

@@ -146,15 +146,15 @@ describe('the sequence layout', () => {
     );
 
     expect(layout.blocks.map(({ h, w, x, y }) => ({ h, w, x, y }))).toEqual([
-      { h: 56, w: 400, x: 144, y: 200 },
+      { h: 64, w: 400, x: 144, y: 200 },
     ]);
     expect(layout.blocks[0]?.block).toMatchObject({
       kind: 'loop',
       label: 'Daily',
     });
-    expect(layout.messages.map((message) => message.y)).toEqual([228]);
-    expect(layout.contentBottom).toBe(256);
-    expect(layout.tailY).toBe(304);
+    expect(layout.messages.map((message) => message.y)).toEqual([236]);
+    expect(layout.contentBottom).toBe(264);
+    expect(layout.tailY).toBe(312);
 
     const solo = layoutSequence(
       sequenceOf('sequence\nactor Alice\nloop Solo {\nBob -> Bob: self\n}'),
@@ -163,7 +163,7 @@ describe('the sequence layout', () => {
     );
 
     expect(solo.blocks.map(({ h, w, x, y }) => ({ h, w, x, y }))).toEqual([
-      { h: 56, w: 120, x: 424, y: 200 },
+      { h: 64, w: 120, x: 424, y: 200 },
     ]);
   });
 
@@ -176,11 +176,13 @@ describe('the sequence layout', () => {
       LAYOUT_INSET
     );
 
-    // 64 of row pitch plus the first branch's bottom pad and the second's top.
-    expect(layout.messages.map((message) => message.y)).toEqual([228, 348]);
+    // 64 of row pitch plus the first branch's bottom pad (28) and the
+    // second's top pad (36): the frame-to-frame gap is 64, label clearance
+    // cashing in over the tighter rhythm.
+    expect(layout.messages.map((message) => message.y)).toEqual([236, 364]);
     expect(layout.blocks.map(({ h, y }) => ({ h, y }))).toEqual([
-      { h: 56, y: 200 },
-      { h: 56, y: 320 },
+      { h: 64, y: 200 },
+      { h: 64, y: 328 },
     ]);
   });
 
@@ -202,11 +204,11 @@ describe('the sequence layout', () => {
         y,
       }))
     ).toEqual([
-      { depth: 0, h: 112, w: 400, x: 144, y: 200 },
-      { depth: 1, h: 56, w: 372, x: 158, y: 228 },
+      { depth: 0, h: 128, w: 400, x: 144, y: 200 },
+      { depth: 1, h: 64, w: 372, x: 158, y: 236 },
     ]);
-    expect(layout.messages.map((message) => message.y)).toEqual([256]);
-    expect(layout.contentBottom).toBe(312);
+    expect(layout.messages.map((message) => message.y)).toEqual([272]);
+    expect(layout.contentBottom).toBe(328);
   });
 
   it('gives an empty branch a strip on its virtual boundary row, widening nothing else', () => {
@@ -217,9 +219,9 @@ describe('the sequence layout', () => {
     );
 
     expect(layout.blocks.map(({ h, y }) => ({ h, y }))).toEqual([
-      { h: 56, y: 228 },
+      { h: 64, y: 228 },
     ]);
-    expect(layout.messages.map((message) => message.y)).toEqual([256]);
+    expect(layout.messages.map((message) => message.y)).toEqual([264]);
   });
 
   it('extends the content and tail past a block left open at the end', () => {
@@ -231,10 +233,10 @@ describe('the sequence layout', () => {
 
     expect(layout.blocks[0]?.block.endRow).toBe(1);
     expect(layout.blocks.map(({ h, y }) => ({ h, y }))).toEqual([
-      { h: 56, y: 200 },
+      { h: 64, y: 200 },
     ]);
-    expect(layout.contentBottom).toBe(256);
-    expect(layout.tailY).toBe(304);
+    expect(layout.contentBottom).toBe(264);
+    expect(layout.tailY).toBe(312);
   });
 
   it('shifts an activation inside a block down by the block top pad', () => {
@@ -246,9 +248,9 @@ describe('the sequence layout', () => {
       LAYOUT_INSET
     );
 
-    // The same bar without the block sits at y 264; the top pad moves it to 292.
+    // The same bar without the block sits at y 264; the top pad moves it to 300.
     expect(layout.activations).toEqual([
-      { actorId: 'bob', h: 32, w: 12, x: 478, y: 292 },
+      { actorId: 'bob', h: 32, w: 12, x: 478, y: 300 },
     ]);
   });
 });

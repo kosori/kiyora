@@ -58,6 +58,9 @@ describe('lanes in the layered layout', () => {
     expect(placeNode.y).toBeLessThan(ship.y);
     expect(placeNode.y + placeNode.h).toBeLessThanOrEqual(ship.y);
     expect(pick.y + pick.h).toBeLessThanOrEqual(pack.y);
+    // The bands keep the lane gap between them: the next lane's label strip
+    // clears this band's bottom border.
+    expect(ship.y - (placeNode.y + placeNode.h)).toBe(56);
   });
 
   it('puts an ungrouped node in a pseudo-lane band last', () => {

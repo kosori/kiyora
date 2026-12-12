@@ -46,8 +46,9 @@ export const NOTE_H = 56;
 /** The gap a side note keeps from its participant's lifeline, in board units. */
 const NOTE_SIDE_GAP = 12;
 
-/** The extra space a block top/bottom edge takes past its first/last row, in board units. */
-export const BLOCK_PAD_TOP = 28;
+/** How far a block's top edge sits above its first row, clearing its label from the first message line, in board units. */
+export const BLOCK_PAD_TOP = 36;
+/** How far a block's bottom edge sits below its last row, in board units. The frame-to-frame gap is 64 (28 + 36): accepted, label clearance wins. */
 export const BLOCK_PAD_BOTTOM = 28;
 /** How far a block reaches past the outermost participant it involves, and how far depth insets it, in board units. */
 const BLOCK_SIDE_PAD = 60;
