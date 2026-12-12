@@ -371,14 +371,16 @@ const firstHeaderLine = (source: string): string | null => {
 /**
  * The title a source stamps inside its frame: the authored title trimmed when
  * it has one, else the stamp its header word names, else `Architecture` for a
- * source with no header word. An empty source stamps nothing, so clearing a
- * frame stays clearing it, and a mindmap whose title merely repeats its root
- * stamps nothing it would only say twice.
+ * source with no header word; an empty source stamps nothing. A mindmap
+ * stamps its root's label when untitled, and an authored title even when it
+ * merely repeats that label — saying it twice is what the live app does.
  */
 export const titleTextOf = (source: string, diagram?: Diagram): string => {
   const parsed = diagram ?? parse(source).diagram;
-  if (parsed.kind === 'mindmap' && parsed.title === parsed.root.label) {
-    return '';
+  const mindmapRoot =
+    parsed.kind === 'mindmap' && source.trim() ? parsed.root.label.trim() : '';
+  if (mindmapRoot) {
+    return parsed.title.trim() || mindmapRoot;
   }
   const authored = parsed.title.trim();
   if (authored) {

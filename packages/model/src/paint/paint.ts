@@ -23,7 +23,13 @@ import { paintGroupContainer } from './group-container';
 import { paintIconBadge } from './icon-badge';
 import { type PaintImage, paintImage } from './image';
 import { highlightersFirst, paintInk } from './ink';
-import { CANVAS_ENTRY, FOREGROUND, paintColour, type Theme } from './palette';
+import {
+  CANVAS_ENTRY,
+  contrastForeground,
+  FOREGROUND,
+  paintColour,
+  type Theme,
+} from './palette';
 import { paintTable } from './table';
 
 /** One path a renderer draws, in board coordinates. */
@@ -220,7 +226,10 @@ const paintIcon = (shape: IconShape, context: PaintContext): Paint => {
 
 /**
  * The label a shape carries, in the foreground ink so its glyphs are never the
- * `none` that once made a Text tool invisible.
+ * `none` that once made a Text tool invisible. A figure or sticky wearing a
+ * bold fill instead takes whichever of that ink or the paper contrasts its
+ * painted fill more, so a saturated box carries pale words and a pale one
+ * carries the ink, as a table header already did.
  */
 const labelOf = (shape: Shape, context: PaintContext): PaintText[] => {
   if (shape.text === undefined || shape.text === '') {
@@ -229,11 +238,16 @@ const labelOf = (shape: Shape, context: PaintContext): PaintText[] => {
   if (context.measure === undefined) {
     throw new Error('painting text needs a measurer on the context');
   }
-  return textOf(
-    shape,
-    context.measure,
-    paintColour(FOREGROUND, context.theme, shape.opacity)
-  );
+  const ink =
+    shape.style.fillStyle === 'bold' &&
+    (shape.kind === 'sticky' || shape.kind in FIGURE_GEOMETRY)
+      ? contrastForeground(
+          paintColour(shape.style.fill, context.theme, shape.opacity),
+          context.theme
+        )
+      : paintColour(FOREGROUND, context.theme, shape.opacity);
+
+  return textOf(shape, context.measure, ink);
 };
 
 /**

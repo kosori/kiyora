@@ -45,10 +45,11 @@ export type SourceMapping = {
 
 /**
  * What a mapping call may hand over beyond the source itself: a text measurer
- * that widens graph nodes to fit their labels and shrink-to-fits sequence
- * participants to theirs. Absent, graph nodes and participants alike take
- * their default boxes exactly as they always have; the other families size
- * their own shapes and ignore it.
+ * that widens graph nodes to fit their labels, shrink-to-fits sequence
+ * participants to theirs, and sizes mindmap nodes by depth to theirs. Absent,
+ * graph nodes, participants and mindmap branches alike take their default
+ * boxes exactly as they always have; the other families size their own shapes
+ * and ignore it.
  */
 export type SourceMappingOptions = {
   measure?: Measurer;
@@ -170,7 +171,14 @@ export const mapSource = (
   if (diagram.kind === 'mindmap') {
     const title = titleTextOf(effective, diagram);
     const insetTop = LAYOUT_INSET + (title === '' ? 0 : TITLE_SHIFT);
-    const shapes = mapMindmap(diagram, frame, style, existing, insetTop);
+    const shapes = mapMindmap(
+      diagram,
+      frame,
+      style,
+      existing,
+      insetTop,
+      options?.measure
+    );
 
     return {
       diagnostics,

@@ -107,6 +107,29 @@ describe('painting a board', () => {
     expect(onDark.children[0]?.paths[0]?.fill).toBe('#8ce99a');
   });
 
+  it('paints a bold figure label in whichever ink contrasts its fill', () => {
+    const labelFillOf = (fill: string): string | undefined =>
+      paintBoard(
+        board([
+          shape({
+            style: {
+              corner: 'sharp',
+              dash: 'solid',
+              fill,
+              fillStyle: 'bold',
+              stroke: fill,
+              strokeWidth: 2,
+            },
+            text: 'Words',
+          }),
+        ]),
+        { measure, theme: 'light' }
+      ).children[0]?.text?.[0]?.fill;
+
+    expect(labelFillOf('blue')).toBe('#ffffff');
+    expect(labelFillOf('yellow')).toBe('#1e1e1e');
+  });
+
   it('breaks a dashed or dotted stroke into its pattern, and leaves a solid one unbroken', () => {
     const dashed = paintBoard(
       board([shape({ style: { ...shape().style, dash: 'dashed' } })]),

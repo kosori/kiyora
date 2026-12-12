@@ -29,38 +29,38 @@ const golden = (name: string): MindMapLayout =>
 
 describe('the mindmap layout', () => {
   it('matches the committed golden', () => {
-    expect(layoutMindmap(mindmapOf(SCENE), FRAME, LAYOUT_INSET)).toEqual(
-      golden('mindmap.json')
-    );
+    expect(
+      layoutMindmap(mindmapOf(SCENE), FRAME, { insetTop: LAYOUT_INSET })
+    ).toEqual(golden('mindmap.json'));
   });
 
   it('produces the same boxes when the same source is laid out twice', () => {
-    expect(layoutMindmap(mindmapOf(SCENE), FRAME, LAYOUT_INSET)).toEqual(
-      layoutMindmap(mindmapOf(SCENE), FRAME, LAYOUT_INSET)
+    expect(
+      layoutMindmap(mindmapOf(SCENE), FRAME, { insetTop: LAYOUT_INSET })
+    ).toEqual(
+      layoutMindmap(mindmapOf(SCENE), FRAME, { insetTop: LAYOUT_INSET })
     );
   });
 
   it('centres a lone root on the one slot it takes', () => {
-    const layout = layoutMindmap(
-      mindmapOf('mindmap\nroot Solo'),
-      FRAME,
-      LAYOUT_INSET
-    );
+    const layout = layoutMindmap(mindmapOf('mindmap\nroot Solo'), FRAME, {
+      insetTop: LAYOUT_INSET,
+    });
 
     expect(layout.nodes).toEqual([
-      { depth: 0, h: 40, path: '', w: 160, x: 124, y: 124 },
+      { depth: 0, h: 66, path: '', w: 150, x: 124, y: 124 },
     ]);
-    expect(layout.contentBottom).toBe(164);
+    expect(layout.contentBottom).toBe(190);
   });
 
   it('places duplicate labels apart by path, never by label', () => {
     const layout = layoutMindmap(
       mindmapOf('mindmap\nroot Main\n- Same\n- Same'),
       FRAME,
-      LAYOUT_INSET
+      { insetTop: LAYOUT_INSET }
     );
 
     expect(layout.nodes.map((node) => node.path)).toEqual(['', '0', '1']);
-    expect(layout.nodes[1]?.y).not.toBe(layout.nodes[2]?.y);
+    expect(layout.nodes[1]?.x).not.toBe(layout.nodes[2]?.x);
   });
 });
