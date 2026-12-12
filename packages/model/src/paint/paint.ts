@@ -21,7 +21,7 @@ import {
   styledPath,
 } from './box';
 import { paintChart } from './chart';
-import { connectorInk, connectorLabel } from './connectors';
+import { type ConnectorInk, connectorInk, connectorLabel } from './connectors';
 import { shapesInView } from './cull';
 import { FIGURE_GEOMETRY } from './figure-geometry';
 import { type Bounds, rectanglePath } from './figures';
@@ -215,10 +215,9 @@ const paintFrame = (shape: FrameShape, context: PaintContext): Paint => {
 const paintGroup = (): Paint => ({ children: [], paths: [] });
 
 /**
- * Paints one connector: the line and a head at each end that asks for one, in
- * the stroke's own colour and dash, plus its label. The path comes from the
- * board the connector is painted with, so a bound end follows its shape with no
- * repair pass and the artifact sees exactly what the canvas draws.
+ * Paints one connector: the line, its label's chip, then its heads, in the
+ * stroke's own colour and dash, plus its label. The path comes from the board
+ * it is painted with, so a bound end follows its shape with no repair pass.
  */
 const paintConnector = (
   shape: ConnectorShape,
@@ -227,27 +226,35 @@ const paintConnector = (
 ): Paint => {
   const stroke = strokeOf(shape.style, context.theme, shape.opacity);
   const dash = DASH_PATTERN[shape.style.dash];
-  const paths: PaintPath[] = connectorInk(shape, shapes).map((part) => ({
+  const paintInk = (part: ConnectorInk): PaintPath => ({
     d: part.d,
     ...(part.head === true || dash === undefined ? {} : { dash }),
     fill: part.filled === true ? stroke : 'none',
     stroke,
     strokeWidth: shape.style.strokeWidth,
-  }));
+  });
+  const ink = connectorInk(shape, shapes);
   const label = connectorLabel(
     shape,
     shapes,
     paintColour(FOREGROUND, context.theme, shape.opacity),
     context.measure
   );
-
-  if (label.chip !== undefined) {
-    paths.push({
-      d: label.chip,
-      fill: CANVAS_ENTRY[context.theme],
-      stroke: 'none',
-    });
-  }
+  const chip: PaintPath[] =
+    label.chip === undefined
+      ? []
+      : [
+          {
+            d: label.chip,
+            fill: CANVAS_ENTRY[context.theme],
+            stroke: 'none',
+          },
+        ];
+  const paths: PaintPath[] = [
+    ...ink.filter((part) => part.head !== true).map(paintInk),
+    ...chip,
+    ...ink.filter((part) => part.head === true).map(paintInk),
+  ];
 
   return {
     children: [],

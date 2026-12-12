@@ -216,6 +216,7 @@ export {
   connectorPath,
   connectorPoints,
   connectorRouteMidpoint,
+  routeLength,
 } from './paint/connector-route';
 export {
   CONNECTOR_REACH,

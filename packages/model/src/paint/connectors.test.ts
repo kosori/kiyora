@@ -4,6 +4,7 @@ import {
   type Board,
   type ConnectorShape,
   connectorInk,
+  connectorLabelPoint,
   connectorPath,
   connectorRouteMidpoint,
   type Measurer,
@@ -283,20 +284,70 @@ describe('a connector label chip', () => {
     const paint = paintBoard(labelled, { measure: fake, theme: 'light' });
     const child = paint.children.find((node) => node.shapeId === 'connector-1');
     const [line] = child?.text ?? [];
+    const chipIndex = (child?.paths ?? []).findIndex(
+      (path) => path.fill === '#ffffff' && path.stroke === 'none'
+    );
+    const headIndex = (child?.paths ?? []).findIndex(
+      (path, index) =>
+        index > chipIndex &&
+        path.fill === '#1e1e1e' &&
+        path.stroke === '#1e1e1e'
+    );
 
     expect(midpoint).toEqual({ x: 200, y: 30 });
     expect(child?.paths).toHaveLength(3);
-    expect(child?.paths[2]).toMatchObject({
+    expect(chipIndex).toBe(1);
+    expect(child?.paths[chipIndex]).toMatchObject({
       fill: '#ffffff',
       stroke: 'none',
     });
+    expect(headIndex).toBeGreaterThan(chipIndex);
+    expect(child?.paths[headIndex]).toMatchObject({
+      fill: '#1e1e1e',
+      stroke: '#1e1e1e',
+    });
 
-    const centre = centreOf(child?.paths[2]?.d ?? '');
+    const centre = centreOf(child?.paths[chipIndex]?.d ?? '');
     expect(centre.x).toBeCloseTo(midpoint.x, 5);
     expect(centre.y).toBeCloseTo(midpoint.y, 5);
     expect(line?.x).toBe(midpoint.x);
     expect(line?.y).toBeCloseTo(
       midpoint.y + (line?.size ?? 0) * TEXT_ASCENT * 0.5,
+      5
+    );
+  });
+
+  it('lifts the chip clear of the line when it would reach a head', () => {
+    const short = board([
+      rectangle({ id: 'a', x: 0, y: 0 }),
+      rectangle({ id: 'b', x: 180, y: 0 }),
+      connector({ text: 'flows onward' }),
+    ]);
+    const shortMidpoint = connectorRouteMidpoint(
+      connector({ text: 'flows onward' }),
+      short.shapes
+    );
+    const lifted = connectorLabelPoint(
+      connector({ text: 'flows onward' }),
+      short.shapes
+    );
+    const paint = paintBoard(short, { measure: fake, theme: 'light' });
+    const child = paint.children.find((node) => node.shapeId === 'connector-1');
+    const [line] = child?.text ?? [];
+    const chipIndex = (child?.paths ?? []).findIndex(
+      (path) => path.fill === '#ffffff' && path.stroke === 'none'
+    );
+    const centre = centreOf(child?.paths[chipIndex]?.d ?? '');
+
+    expect(shortMidpoint).toEqual({ x: 140, y: 30 });
+    expect(child?.paths).toHaveLength(3);
+    expect(chipIndex).toBe(1);
+    expect(centre.y).not.toBe(shortMidpoint.y);
+    expect(centre.x).toBeCloseTo(lifted.x, 5);
+    expect(centre.y).toBeCloseTo(lifted.y, 5);
+    expect(line?.x).toBe(lifted.x);
+    expect(line?.y).toBeCloseTo(
+      lifted.y + (line?.size ?? 0) * TEXT_ASCENT * 0.5,
       5
     );
   });

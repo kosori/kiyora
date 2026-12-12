@@ -96,6 +96,20 @@ export const connectorPoints = (
   return route === 'elbow' ? elbowPoints(ends) : sampleCurve(ends);
 };
 
+/** The length a route travels, summed over the points it passes through. */
+export const routeLength = (points: readonly Point[]): number =>
+  points.reduce(
+    (sum, point, index) =>
+      index === 0
+        ? sum
+        : sum +
+          Math.hypot(
+            point.x - (points[index - 1]?.x ?? point.x),
+            point.y - (points[index - 1]?.y ?? point.y)
+          ),
+    0
+  );
+
 /** The `d` a route draws between its ends. */
 export const connectorPath = (
   route: Route,

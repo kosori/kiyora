@@ -11,6 +11,7 @@ import {
   connectorPoints,
   connectorRouteMidpoint,
   distanceToSegment,
+  routeLength,
 } from './connector-route';
 import { roundedRect } from './shape-path';
 import type { Point } from './turn';
@@ -217,6 +218,26 @@ export type ConnectorLabel = {
   text: PaintText[];
 };
 
+/** The width a measured label's chip takes: its runs plus the chip's padding. */
+const chipWidth = (
+  runs: readonly Run[],
+  size: number,
+  measure: Measurer
+): number =>
+  runs.reduce(
+    (sum, run) =>
+      sum +
+      measure({
+        bold: run.bold,
+        code: run.code,
+        italic: run.italic,
+        size,
+        text: run.text,
+      }),
+    0
+  ) +
+  LABEL_CHIP_PAD_X * 2;
+
 /**
  * The rounded rect a measured label sits on: centred at `at`, sized to the
  * runs `measure` widths plus the chip's own padding. The painter fills it with
@@ -229,19 +250,7 @@ const labelChip = (
   size: number,
   measure: Measurer
 ): string => {
-  const textW = runs.reduce(
-    (sum, run) =>
-      sum +
-      measure({
-        bold: run.bold,
-        code: run.code,
-        italic: run.italic,
-        size,
-        text: run.text,
-      }),
-    0
-  );
-  const w = textW + LABEL_CHIP_PAD_X * 2;
+  const w = chipWidth(runs, size, measure);
   const h = size * TEXT_LINE_HEIGHT + LABEL_CHIP_PAD_Y * 2;
 
   return roundedRect(
@@ -252,8 +261,9 @@ const labelChip = (
 
 /**
  * The label a connector carries, drawn in `fill`. Measured, it sits on the
- * line itself, on a canvas-coloured chip the painter draws behind it;
- * unmeasured, it keeps the lifted point clear of the line, as it always has.
+ * line itself, on a canvas-coloured chip the painter draws behind it — unless
+ * the chip would reach into a head, when it lifts clear of the line instead.
+ * Unmeasured, it keeps the lifted point clear of the line, as it always has.
  */
 export const connectorLabel = (
   connector: ConnectorShape,
@@ -270,10 +280,16 @@ export const connectorLabel = (
   if (runs.length === 0) {
     return { text: [] };
   }
-  const at =
-    measure === undefined
-      ? connectorLabelPoint(connector, shapes)
-      : connectorRouteMidpoint(connector, shapes);
+  const lifted =
+    measure === undefined ||
+    chipWidth(runs, style.size, measure) >
+      routeLength(
+        connectorPoints(connector.route, resolveConnector(connector, shapes))
+      ) -
+        HEAD_SIZE * 2;
+  const at = lifted
+    ? connectorLabelPoint(connector, shapes)
+    : connectorRouteMidpoint(connector, shapes);
 
   return {
     ...(measure === undefined
