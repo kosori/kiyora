@@ -56,7 +56,9 @@ const drawFrame = async (
 
 /** A 16:9 template frame's painted box, painted and clipped, in board units. */
 const templateFramePath = (page: Page) =>
-  board(page).locator(`path[d="${roundedRectPath(0, 0, 1280, 720, 12)}"]`).first();
+  board(page)
+    .locator(`path[d="${roundedRectPath(0, 0, 1280, 720, 12)}"]`)
+    .first();
 
 /** Every painted label, with the ink and baseline it carries. */
 const paintedLabels = (page: Page) =>
