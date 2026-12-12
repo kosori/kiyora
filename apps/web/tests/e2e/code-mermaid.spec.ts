@@ -95,3 +95,29 @@ test('Convert Mermaid & update converts and paints a flowchart in one gesture', 
     'flowchart\nA -> B\ndirection down\nA = Start\nB = Done'
   );
 });
+
+test('a Mermaid erDiagram converts in place and then paints its tables', async ({
+  page,
+}) => {
+  await open(page);
+  await drawFrame(page);
+  await selectFrame(page);
+  await openCode(page);
+  await source(page).fill(
+    'erDiagram\nCUSTOMER ||--o{ ORDER : places\nCUSTOMER {\n  string name\n}\nORDER {\n  int id\n}'
+  );
+
+  await expect(page.getByTestId('code-mermaid-hint')).toBeVisible();
+
+  await page.getByTestId('code-mermaid-convert').click();
+  await expect(source(page)).toHaveValue(
+    'erd\nclass CUSTOMER {\nname string\n}\nclass ORDER {\nid int\n}\nCUSTOMER ||--o{ ORDER : places'
+  );
+  await expect(page.getByTestId('code-mermaid-note')).toBeVisible();
+  await expect(page.getByTestId('code-mermaid-hint')).toBeHidden();
+
+  await source(page).press('Control+Enter');
+  await expect.poll(() => board(page).textContent()).toContain('CUSTOMER');
+  await expect.poll(() => board(page).textContent()).toContain('ORDER');
+  await expect.poll(() => board(page).textContent()).toContain('places');
+});

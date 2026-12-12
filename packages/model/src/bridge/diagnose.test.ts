@@ -206,14 +206,23 @@ describe('diagnosing a source', () => {
     expect(stamps('flowchart\nA -> B')).toBe(true);
   });
 
+  it('converts a Mermaid classDiagram and erDiagram instead of refusing them', () => {
+    expect(diagnoseSource('classDiagram\nclass Users')).toEqual([]);
+    expect(diagnoseSource('erDiagram\nCUSTOMER {\n  string name\n}')).toEqual(
+      []
+    );
+    expect(stamps('classDiagram\nclass Users')).toBe(true);
+    expect(stamps('erDiagram\nCUSTOMER {\n  string name\n}')).toBe(true);
+  });
+
   it('still refuses the Mermaid headers the converter does not cover', () => {
-    const diagnostics = diagnoseSource('classDiagram\nclass Users');
+    const diagnostics = diagnoseSource('stateDiagram\nstate Users');
 
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]?.message).toBe(
-      "Mermaid classDiagram diagrams aren't supported yet"
+      "Mermaid stateDiagram diagrams aren't supported yet"
     );
-    expect(stamps('classDiagram\nclass Users')).toBe(false);
+    expect(stamps('stateDiagram\nstate Users')).toBe(false);
   });
 
   it('sorts diagnostics by span, parser and synthesized together', () => {

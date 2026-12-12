@@ -1,6 +1,7 @@
 import {
   type ConnectorShape,
   convertMermaid,
+  diagnoseSource,
   type FrameShape,
   type Measurer,
   mapSource,
@@ -9,6 +10,7 @@ import {
   parseBoard,
   SCHEMA_VERSION,
   type Shape,
+  type TableShape,
 } from '@kiyora/model';
 import { describe, expect, it } from 'vitest';
 
@@ -93,6 +95,14 @@ const paintedOf = (source: string): string[] => {
 /** The converted text a source earns, or the failure when it earns none. */
 const convertedText = (source: string): string =>
   convertMermaid(source)?.text ?? 'not converted';
+
+/** The data-tables a mapped source stamped, in stamp order. */
+const tablesOf = (shapes: readonly Shape[]): TableShape[] =>
+  shapes.filter((shape): shape is TableShape => shape.kind === 'data-table');
+
+/** The connectors a mapped source stamped, in stamp order. */
+const connectorsOf = (shapes: readonly Shape[]): ConnectorShape[] =>
+  shapes.filter((shape): shape is ConnectorShape => shape.kind === 'connector');
 
 describe('converting Mermaid', () => {
   it('converts the canonical sequence example line for line', () => {
@@ -275,10 +285,222 @@ describe('converting Mermaid', () => {
     expect(paintedOf(source)).toContain('My Flow');
   });
 
+  it('converts the canonical erDiagram, relations buffered after the blocks', () => {
+    const source = [
+      'erDiagram',
+      'CUSTOMER ||--o{ ORDER : places',
+      'ORDER ||--|{ LINE_ITEM : contains',
+      'CUSTOMER {',
+      '  string name PK',
+      '  string email UK',
+      '}',
+      'ORDER {',
+      '  int id pk',
+      '  int customer_id fk',
+      '}',
+      'LINE_ITEM {',
+      '  int id pk',
+      '}',
+    ].join('\n');
+    const converted = convertMermaid(source);
+
+    expect(converted?.familyLabel).toBe('ERD');
+    expect(converted?.text).toBe(
+      [
+        'erd',
+        'class CUSTOMER {',
+        'name string pk',
+        'email string',
+        '}',
+        'class ORDER {',
+        'id int pk',
+        'customer_id int fk',
+        '}',
+        'class LINE_ITEM {',
+        'id int pk',
+        '}',
+        'CUSTOMER ||--o{ ORDER : places',
+        'ORDER ||--|{ LINE_ITEM : contains',
+      ].join('\n')
+    );
+    expect(converted?.diagnostics).toHaveLength(1);
+    expect(converted?.diagnostics[0]?.message).toBe(
+      'unsupported statement in Mermaid conversion: string email UK'
+    );
+    expect(converted?.diagnostics[0]?.span.start.line).toBe(6);
+
+    const { shapes } = mapSource(source, frameOf(), style, boardOf([]).shapes);
+    const [customer] = tablesOf(shapes);
+    const connectors = connectorsOf(shapes);
+
+    expect(customer?.rows).toEqual([
+      ['CUSTOMER'],
+      ['name: string (pk)'],
+      ['email: string'],
+    ]);
+    expect(connectors[0]).toMatchObject({
+      end: 'crow-many',
+      start: 'crow-one',
+      text: 'places',
+    });
+    expect(connectors[1]).toMatchObject({
+      end: 'crow-one-or-many',
+      start: 'crow-one',
+      text: 'contains',
+    });
+    expect(paintedOf(source)).toEqual(
+      expect.arrayContaining(['ERD', 'places', 'contains'])
+    );
+  });
+
+  it('converts the canonical classDiagram, methods behind the divider', () => {
+    const source = [
+      'classDiagram',
+      'direction LR',
+      'namespace Shop {',
+      'class Order {',
+      '  <<Interface>>',
+      '  +String id',
+      '  -int total',
+      '  +total() money',
+      '  +pay() void',
+      '}',
+      'class Customer {',
+      '  +String name',
+      '}',
+      '}',
+      'class Shipment {',
+      '}',
+      'Order "1" --> "*" Shipment : contains',
+      'Customer --> Order : places',
+      'Order <|-- BigOrder',
+    ].join('\n');
+    const converted = convertMermaid(source);
+
+    expect(converted?.familyLabel).toBe('Class diagram');
+    expect(converted?.text).toBe(
+      [
+        'class',
+        'direction right',
+        'group Shop {',
+        'class Order {',
+        '// mermaid-unsupported: <<Interface>>',
+        '+id String',
+        '-total int',
+        '--',
+        '+total() money',
+        '+pay() void',
+        '}',
+        'class Customer {',
+        '+name String',
+        '}',
+        '}',
+        'class Shipment {}',
+        'class BigOrder {}',
+        'Order ||--o{ Shipment : contains',
+        'Customer -- Order : places',
+        'Order <|-- BigOrder',
+      ].join('\n')
+    );
+    expect(converted?.diagnostics.map((d) => d.message)).toEqual([
+      'unsupported statement in Mermaid conversion: <<Interface>>',
+    ]);
+    expect(converted?.diagnostics[0]?.span.start.line).toBe(5);
+
+    const { shapes } = mapSource(source, frameOf(), style, boardOf([]).shapes);
+    const [order] = tablesOf(shapes);
+    const connectors = connectorsOf(shapes);
+
+    expect(order?.rows).toEqual([
+      ['Order'],
+      ['+id: String'],
+      ['-total: int'],
+      ['---'],
+      ['+total(): money'],
+      ['+pay(): void'],
+    ]);
+    // Quoted cards become the crowfoot token for the pair, a plain arrow
+    // the headless association, and the UML form passes through.
+    expect(connectors[0]).toMatchObject({
+      end: 'crow-many',
+      start: 'crow-one',
+      text: 'contains',
+    });
+    expect(connectors[1]).toMatchObject({
+      end: 'none',
+      start: 'none',
+      text: 'places',
+    });
+    expect(connectors[2]).toMatchObject({ end: 'uml-generalization' });
+    expect(paintedOf(source)).toEqual(
+      expect.arrayContaining(['Class diagram', 'Shop', '+total(): money'])
+    );
+  });
+
+  it('turns bare and inline declarations into empty blocks, dotted cards included', () => {
+    const source =
+      'classDiagram\nclass A\nclass B {}\nclass C <<Interface>>\nA "0..1" ..> "1..*" B : dotted';
+    const converted = convertMermaid(source);
+
+    expect(converted?.text).toBe(
+      'class\nclass A {}\nclass B {}\nclass C {}\nA |o..|{ B : dotted'
+    );
+    expect(converted?.diagnostics.map((d) => d.message)).toEqual([
+      'unsupported statement in Mermaid conversion: class C <<Interface>>',
+    ]);
+    expect(diagnoseSource(source).map((d) => d.message)).toEqual([
+      'unsupported statement in Mermaid conversion: class C <<Interface>>',
+    ]);
+  });
+
+  it('declares relation-only endpoints as empty blocks so their tables appear', () => {
+    const source =
+      'erDiagram\nCUSTOMER ||--o{ ORDER : places\nCUSTOMER {\n  string name\n}';
+
+    expect(convertedText(source)).toBe(
+      [
+        'erd',
+        'class CUSTOMER {',
+        'name string',
+        '}',
+        'class ORDER {}',
+        'CUSTOMER ||--o{ ORDER : places',
+      ].join('\n')
+    );
+    expect(paintedOf(source)).toEqual(
+      expect.arrayContaining(['CUSTOMER', 'ORDER', 'places', 'ERD'])
+    );
+  });
+
+  it('drops class styling lines with a warning each', () => {
+    const converted = convertMermaid(
+      'classDiagram\nclass A {}\nclassDef hot fill:#f00\nstyle A fill:#00f'
+    );
+
+    expect(converted?.text).toContain(
+      '// mermaid-unsupported: classDef hot fill:#f00'
+    );
+    expect(converted?.text).toContain(
+      '// mermaid-unsupported: style A fill:#00f'
+    );
+    expect(converted?.diagnostics).toHaveLength(2);
+  });
+
+  it('no longer refuses classDiagram or erDiagram, and stamps their titles', () => {
+    expect(diagnoseSource('classDiagram\nclass A')).toEqual([]);
+    expect(diagnoseSource('erDiagram\nCUSTOMER {\n  string name\n}')).toEqual(
+      []
+    );
+    expect(paintedOf('classDiagram\nclass A')).toContain('Class diagram');
+    expect(paintedOf('erDiagram\nCUSTOMER {\n  string name\n}')).toContain(
+      'ERD'
+    );
+  });
+
   it('leaves bare native headers and refused families unconverted', () => {
     expect(convertMermaid('flowchart\nA -> B')).toBeNull();
     expect(convertMermaid('graph\nA -> B')).toBeNull();
-    expect(convertMermaid('classDiagram\nclass A')).toBeNull();
+    expect(convertMermaid('stateDiagram\nstate A')).toBeNull();
     expect(convertMermaid('sequence\nA -> B')).toBeNull();
   });
 });
