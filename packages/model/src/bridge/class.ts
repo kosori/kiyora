@@ -66,7 +66,8 @@ const tableSizeOf = (entity: Entity): NodeSize => {
 
 /**
  * Maps a class diagram onto shapes inside its frame: one data-table per
- * entity — its label as the header row, a row per field, a divider and a row
+ * entity, worn outline so only its header band carries its colour — its label
+ * as the header row, a row per field, a divider and a row
  * per method — a Group around each source group, and a connector per relation
  * bound to the tables it joins, with crowfoot or UML heads and a dash derived
  * from the relation's kind and identifying flag. Paint order is groups, then
@@ -158,7 +159,7 @@ export const mapClass = (
             : (groupIds.get(entity.group) ?? frame.id),
         rotation: 0,
         rows: tableRowsOf(entity),
-        style: nodeStyle(style, entity),
+        style: { ...nodeStyle(style, entity), fillStyle: 'outline' },
         w: placement.w,
         x: placement.x,
         y: placement.y,

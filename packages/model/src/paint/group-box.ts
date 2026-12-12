@@ -7,6 +7,9 @@ export const GROUP_PAD = 16;
 /** The height of the strip at a labelled group's head where its label sits. */
 export const GROUP_LABEL_STRIP = 24;
 
+/** The alpha a labelled group's container paints its own colour at. */
+export const GROUP_ALPHA = 0.1;
+
 /** How far a labelled group's container reaches above what it holds: label strip plus pad. */
 export const GROUP_TOP_PAD = GROUP_LABEL_STRIP + GROUP_PAD;
 

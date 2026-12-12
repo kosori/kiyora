@@ -48,7 +48,7 @@ describe('painting a rectangle', () => {
 
     expect(paint.paths[0]).toEqual({
       d: 'M 0 0 L 120 0 L 120 80 L 0 80 Z',
-      fill: 'rgba(25, 113, 194, 0.2)',
+      fill: 'rgba(25, 113, 194, 0.35)',
       stroke: '#1e1e1e',
       strokeWidth: 2,
     });

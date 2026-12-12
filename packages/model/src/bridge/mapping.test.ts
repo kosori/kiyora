@@ -222,19 +222,18 @@ describe('mapping a source onto a frame', () => {
     expect(result.diagnostics.length).toBeGreaterThan(0);
   });
 
-  it('resolves a node colour through the palette, snapping a CSS name', () => {
-    const [shape] = mapSource(
-      'Box [crimson, bold, rounded]',
-      frame(),
-      style,
-      board().shapes
-    ).shapes;
+  it('resolves node colour and fill tokens over the base style', () => {
+    const outline = { ...style, fillStyle: 'outline' as const };
+    const styleOf = (source: string) =>
+      mapSource(source, frame(), outline, board().shapes).shapes[0]?.style;
 
-    expect(shape?.style).toMatchObject({
+    expect(styleOf('Box [crimson, bold, rounded]')).toMatchObject({
       corner: 'rounded',
       fill: 'red',
       fillStyle: 'bold',
     });
+    expect(styleOf('Box [red]')?.fillStyle).toBe('pastel');
+    expect(styleOf('Box')).toEqual(outline);
   });
 
   it('resolves an edge colour and dash through the palette', () => {

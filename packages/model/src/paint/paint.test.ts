@@ -218,7 +218,7 @@ describe('painting a group', () => {
     expect(inner?.children.map((child) => child.shapeId)).toEqual(['member-1']);
   });
 
-  it('paints a labelled group container at pastel alpha, its label once in the strip', () => {
+  it('paints a labelled group container at group alpha, its label once in the strip', () => {
     const paint = paintBoard(
       board([
         group({ id: 'group-1', text: 'Web' }),
@@ -233,7 +233,7 @@ describe('painting a group', () => {
 
     expect(container?.paths[0]).toEqual({
       d: 'M 4 -10 L 136 -10 L 136 106 L 4 106 Z',
-      fill: 'rgba(47, 158, 68, 0.2)',
+      fill: 'rgba(47, 158, 68, 0.1)',
       stroke: '#1e1e1e',
       strokeWidth: 2,
     });

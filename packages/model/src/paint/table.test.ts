@@ -67,7 +67,7 @@ describe('painting a table', () => {
 
     expect(node?.paths).toContainEqual({
       d: 'M 0 0 L 240 0 L 240 60 L 0 60 Z',
-      fill: 'rgba(30, 30, 30, 0.08)',
+      fill: 'rgba(25, 113, 194, 0.35)',
     });
     expect(node?.paths).toContainEqual({
       d: 'M 120 0 L 120 120',
@@ -79,6 +79,48 @@ describe('painting a table', () => {
       stroke: 'rgba(30, 30, 30, 0.25)',
       strokeWidth: 1,
     });
+  });
+
+  it('bands an outline table at the band alpha over its empty body', () => {
+    const shape = table({ style: { ...style, fillStyle: 'outline' } });
+    const paint = paintBoard(board([shape]), { ...light, measure: fake });
+    const [node] = paint.children;
+
+    expect(node?.paths).toContainEqual({
+      d: 'M 0 0 L 240 0 L 240 120 L 0 120 Z',
+      fill: 'none',
+      stroke: '#1e1e1e',
+      strokeWidth: 2,
+    });
+    expect(node?.paths).toContainEqual({
+      d: 'M 0 0 L 240 0 L 240 60 L 0 60 Z',
+      fill: 'rgba(25, 113, 194, 0.35)',
+    });
+  });
+
+  it('sets header words in ink on a tinted band and in paper on a saturated one', () => {
+    const tinted = paintBoard(board([table()]), { ...light, measure: fake });
+    const saturated = paintBoard(
+      board([table({ style: { ...style, fillStyle: 'bold' } })]),
+      { ...light, measure: fake }
+    );
+
+    expect(tinted.children[0]?.paths).toContainEqual({
+      d: 'M 0 0 L 240 0 L 240 60 L 0 60 Z',
+      fill: 'rgba(25, 113, 194, 0.35)',
+    });
+    expect(tinted.children[0]?.text?.[0]?.fill).toBe('#1e1e1e');
+    expect(saturated.children[0]?.paths).toContainEqual({
+      d: 'M 0 0 L 240 0 L 240 60 L 0 60 Z',
+      fill: '#1971c2',
+    });
+    expect(saturated.children[0]?.text?.[0]?.fill).toBe('#ffffff');
+    // A body cell keeps the ordinary ink under either band.
+    expect(
+      saturated.children[0]?.text?.find((line) =>
+        line.runs.some((run) => run.text === 'Ada')
+      )?.fill
+    ).toBe('#1e1e1e');
   });
 
   it("wraps a cell's text exactly as a label in the same box", () => {
@@ -138,7 +180,7 @@ describe('painting a table', () => {
     expect(node?.paths).toEqual([
       {
         d: 'M 0 0 L 240 0 L 240 120 L 0 120 Z',
-        fill: 'rgba(25, 113, 194, 0.2)',
+        fill: 'rgba(25, 113, 194, 0.35)',
         stroke: '#1e1e1e',
         strokeWidth: 2,
       },

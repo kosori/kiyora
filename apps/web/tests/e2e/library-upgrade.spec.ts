@@ -85,7 +85,7 @@ test('the single board is adopted as the first library board, and the legacy key
 
   await openExistingBoard(page, ID);
   const rectangle = page.getByTestId('board').locator(`path[d="${PATH}"]`);
-  await expect(rectangle).toHaveAttribute('fill', 'rgba(25, 113, 194, 0.2)');
+  await expect(rectangle).toHaveAttribute('fill', 'rgba(25, 113, 194, 0.35)');
   await expect(rectangle).toHaveAttribute('stroke', '#1e1e1e');
 });
 

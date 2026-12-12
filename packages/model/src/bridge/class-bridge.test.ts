@@ -117,7 +117,7 @@ describe('mapping a class source onto a frame', () => {
       headerRow: true,
       kind: 'data-table',
       parentId: 'frame-1',
-      style: { fill: 'red' },
+      style: { fill: 'red', fillStyle: 'outline' },
     });
     expect(users?.rows).toEqual([
       ['Users'],
@@ -133,7 +133,9 @@ describe('mapping a class source onto a frame', () => {
       ['user_id: int fk'],
     ]);
     // The authored colour rides over the frame style; the other keeps it.
+    // Both wear an outline body, so only the header band carries the colour.
     expect(posts?.style.fill).toBe('blue');
+    expect(posts?.style.fillStyle).toBe('outline');
   });
 
   it('sizes each table for its rows, so unequal entities take unequal room', () => {

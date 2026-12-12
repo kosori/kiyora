@@ -143,7 +143,12 @@ const cornerOf = (
   fallback: Style['corner']
 ): Style['corner'] => resolveCorner(token ?? '') ?? fallback;
 
-/** The style a source node wears: its own tokens over the frame's style. */
+/**
+ * The style a source node wears: its own tokens over the frame's style. A
+ * node that authors a colour but no fill wears pastel, so the colour reads as
+ * a tint over the frame rather than a wash that swallows the label; an
+ * explicit fill token always wins, and a colourless node keeps the base fill.
+ */
 export const nodeStyle = (
   base: Style,
   node: Pick<Node, 'color' | 'corner' | 'fill'>
@@ -151,7 +156,12 @@ export const nodeStyle = (
   ...base,
   corner: cornerOf(node.corner, base.corner),
   fill: colourOf(node.color, base.fill),
-  fillStyle: fillOf(node.fill, base.fillStyle),
+  fillStyle:
+    resolveFill(node.fill ?? '') === null
+      ? resolveColor(node.color ?? '') === null
+        ? base.fillStyle
+        : 'pastel'
+      : fillOf(node.fill, base.fillStyle),
 });
 
 /**
