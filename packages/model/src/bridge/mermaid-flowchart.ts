@@ -217,7 +217,6 @@ export const convertFlowLine = (
   const chunks: NodeRef[][] = [];
   const ops: FoundOp[] = [];
   let cursor = 0;
-  let sawDrop = false;
   for (;;) {
     const hit = nextOp(code, cursor);
     const chunk = parseChunk(
@@ -233,8 +232,11 @@ export const convertFlowLine = (
     if (hit === null) {
       break;
     }
+    // A `--x`/`--o` hop converts to a plain hop and marks the line
+    // stripped, so the caller warns once for the whole line while the
+    // line's other hops still draw.
     if (hit.token === 'DROP') {
-      sawDrop = true;
+      stripped.value = true;
     }
     ops.push(hit);
     cursor = hit.end;
@@ -254,7 +256,7 @@ export const convertFlowLine = (
 
     return { output: chunkText(only), stripped: stripped.value };
   }
-  if (sawDrop || chunks.some((chunk) => chunk.length === 0)) {
+  if (chunks.some((chunk) => chunk.length === 0)) {
     for (const chunk of chunks) {
       for (const ref of chunk) {
         state.bare.add(ref.id);
@@ -276,7 +278,8 @@ export const convertFlowLine = (
     if (op.token === 'OPEN') {
       headless = true;
     }
-    output += ` ${op.token === 'OPEN' ? '->' : op.token} ${chunkText(chunks[index + 1] ?? [])}`;
+    const token = op.token === 'OPEN' || op.token === 'DROP' ? '->' : op.token;
+    output += ` ${token} ${chunkText(chunks[index + 1] ?? [])}`;
   }
   if (firstLabel !== undefined) {
     output += ` : ${firstLabel}`;

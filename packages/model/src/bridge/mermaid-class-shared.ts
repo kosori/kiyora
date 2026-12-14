@@ -29,11 +29,16 @@ export type BufferedRelation = { from: string; line: string; to: string };
 /**
  * What a class conversion still owes the diagram: the block being filled,
  * the names it has declared, the open namespace count, and the relations
- * buffered to the end.
+ * buffered to the end. `classes` is the pre-scanned registry a class
+ * diagram merges its block-form and colon-form members into (keyed by
+ * the lowered class name, first-appearance order), and `emitted` the
+ * names whose merged block a line has already printed.
  */
 export type MermaidClassState = {
   block: ClassBlock | null;
+  classes: Map<string, ClassBlock>;
   declared: Set<string>;
+  emitted: Set<string>;
   groups: number;
   kind: MermaidClassKind;
   relations: BufferedRelation[];
@@ -44,7 +49,9 @@ export const newMermaidClassState = (
   kind: MermaidClassKind
 ): MermaidClassState => ({
   block: null,
+  classes: new Map(),
   declared: new Set(),
+  emitted: new Set(),
   groups: 0,
   kind,
   relations: [],
@@ -245,7 +252,12 @@ export const blockLines = (block: ClassBlock): string[] => {
 /** Flush the open block, if any, into `outputs` and clear it. */
 const flushBlock = (state: MermaidClassState, outputs: string[]): void => {
   if (state.block !== null) {
-    outputs.push(...blockLines(state.block));
+    // A pre-scanned class entry prints at its first line, so an open one
+    // at the end of the diagram has already been emitted and is owed
+    // nothing; an ERD block never is, and prints here as before.
+    if (!state.emitted.has(state.block.name.toLowerCase())) {
+      outputs.push(...blockLines(state.block));
+    }
     state.block = null;
   }
 };
@@ -259,7 +271,7 @@ export const relationOf = (
   const name = String.raw`("(?:[^"\\]|\\.)*"|\S+)`;
   if (state.kind === 'class') {
     const quoted = new RegExp(
-      String.raw`^${name}\s+"([^"]*)"\s+(\.\.>?|-->|--|->)\s+"([^"]*)"\s+${name}(?:\s*:\s*(.*))?$`
+      String.raw`^${name}\s*"([^"]*)"\s*(\.\.>?|-->|--|->)\s*"([^"]*)"\s*${name}(?:\s*:\s*(.*))?$`
     ).exec(trimmed);
     if (quoted !== null) {
       const token = crowToken(
@@ -327,6 +339,16 @@ export const flushMermaidClass = (
   while (state.groups > 0) {
     state.groups -= 1;
     outputs.push('}');
+  }
+  // Safety net for a registry entry no line claimed: print it here,
+  // ahead of the synthesized relation endpoints, rather than lose it.
+  for (const entry of state.classes.values()) {
+    const key = entry.name.toLowerCase();
+    if (!state.emitted.has(key)) {
+      state.emitted.add(key);
+      state.declared.add(key);
+      outputs.push(...blockLines(entry));
+    }
   }
   for (const relation of state.relations) {
     for (const name of [relation.from, relation.to]) {
