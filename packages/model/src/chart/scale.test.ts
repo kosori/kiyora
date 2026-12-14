@@ -99,7 +99,25 @@ describe('the ticks a span is read with', () => {
   it('keeps a tiny value legible with an exponent instead of rounding it to zero', () => {
     const ticks = chartTicks({ max: 0.002, min: 0 });
 
-    expect(ticks.some((tick) => tick.label.includes('e-'))).toBe(true);
+    expect(ticks.map((tick) => tick.label)).toEqual([
+      '0',
+      '5.0e-4',
+      '1.0e-3',
+      '1.5e-3',
+      '2.0e-3',
+    ]);
+  });
+
+  it('keeps the same nice step one decade down, where the boundary repeats', () => {
+    const ticks = chartTicks({ max: 0.0002, min: 0 });
+
+    expect(ticks.map((tick) => tick.label)).toEqual([
+      '0',
+      '5.0e-5',
+      '1.0e-4',
+      '1.5e-4',
+      '2.0e-4',
+    ]);
   });
 });
 
