@@ -2,6 +2,7 @@ import type { Message, SeqBlock, SeqNote, SequenceDiagram } from '@kiyora/dsl';
 import type { Bounds } from '../paint/figures';
 import type { Measurer } from '../text/wrap';
 import { LAYOUT_INSET } from './layered';
+import { NOTE_H, type NotePlacement, noteBoxFor } from './sequence-notes';
 import { sizeOfLabel } from './sizing';
 
 /** The width of one participant box when no measurer sizes it, in board units. */
@@ -37,15 +38,6 @@ export const ACTIVATION_W = 12;
 /** How far each nested activation of one actor steps right, in board units. */
 const ACTIVATION_DEPTH_STEP = 4;
 
-/** The width of a note placed beside or over one participant, in board units. */
-export const NOTE_W = 160;
-
-/** The authored height of a note, in board units. */
-export const NOTE_H = 56;
-
-/** The gap a side note keeps from its participant's lifeline, in board units. */
-const NOTE_SIDE_GAP = 12;
-
 /** How far a block's top edge sits above its first row, clearing its label from the first message line, in board units. */
 export const BLOCK_PAD_TOP = 36;
 /** How far a block's bottom edge sits below its last row, in board units. The frame-to-frame gap is 64 (28 + 36): accepted, label clearance wins. */
@@ -59,9 +51,6 @@ export type ParticipantPlacement = Bounds & { cx: number; id: string };
 
 /** One activation bar: the actor it rides and its box. */
 export type ActivationPlacement = Bounds & { actorId: string };
-
-/** One note's box, carrying the note it was placed for. */
-export type NotePlacement = Bounds & { note: SeqNote };
 
 /** One block branch's box, carrying the flat record it was placed for. */
 export type BlockPlacement = Bounds & { block: SeqBlock };
@@ -110,6 +99,8 @@ type OpenBar = {
   cx: number;
   depth: number;
   endY?: number;
+  index: number;
+  involved: boolean;
   y0: number;
 };
 
@@ -256,35 +247,9 @@ export const layoutSequence = (
     if (firstCx === undefined) {
       return [];
     }
-    const placements: Record<SeqNote['placement'], { w: number; x: number }> = {
-      left: {
-        w: NOTE_W,
-        x: Math.max(frame.x + 8, firstCx - NOTE_W - NOTE_SIDE_GAP),
-      },
-      over: (() => {
-        const secondCx =
-          note.actors.length > 1
-            ? centreOf.get(note.actors[1] ?? '')
-            : undefined;
-        if (secondCx === undefined) {
-          return { w: NOTE_W, x: firstCx - NOTE_W / 2 };
-        }
-        const w = Math.abs(secondCx - firstCx) + NOTE_W;
+    const box = noteBoxFor(note, firstCx, centreOf, frame);
 
-        return { w, x: (firstCx + secondCx) / 2 - w / 2 };
-      })(),
-      right: { w: NOTE_W, x: firstCx + NOTE_SIDE_GAP },
-    };
-
-    return [
-      {
-        h: NOTE_H,
-        note,
-        w: placements[note.placement].w,
-        x: placements[note.placement].x,
-        y: row.y,
-      },
-    ];
+    return [{ h: NOTE_H, note, w: box.w, x: box.x, y: row.y }];
   });
 
   // Only the final boundary's pads extend past the last row, which already
@@ -292,6 +257,11 @@ export const layoutSequence = (
   const contentBottom =
     (rows.at(-1)?.y ?? participantBottom) + (padAt[totalRows] ?? 0);
   const tailY = contentBottom + LIFELINE_TAIL;
+  // The y of the virtual boundary before row `index`: a bar opening or
+  // closing where its actor has no row starts at its activate/deactivate
+  // point, not at the participant row.
+  const rowBoundaryY = (index: number): number =>
+    index >= totalRows ? contentBottom : rowYOf(Math.max(index, 0));
 
   const bars: OpenBar[] = [];
   const stacks = new Map<string, OpenBar[]>();
@@ -310,7 +280,9 @@ export const layoutSequence = (
         actorId: activation.actor,
         cx,
         depth: stack.length,
-        y0: startRow?.y ?? participantBottom + 8,
+        index: activation.index,
+        involved: rows.some((row) => rowInvolves(row, activation.actor)),
+        y0: startRow?.y ?? rowBoundaryY(activation.index),
       };
       bars.push(bar);
       stacks.set(activation.actor, [...stack, bar]);
@@ -325,9 +297,21 @@ export const layoutSequence = (
         .reverse()
         .find(
           (row) =>
-            row.pos < activation.index && rowInvolves(row, activation.actor)
+            row.pos >= bar.index &&
+            row.pos < activation.index &&
+            rowInvolves(row, activation.actor)
         );
-      bar.endY = endRow?.y ?? bar.y0;
+      bar.endY = endRow?.y ?? rowBoundaryY(activation.index);
+    }
+  }
+
+  // An actor no row ever involves still gets its bar, from its activate
+  // boundary to the last boundary, rather than running to the tail.
+  for (const stack of stacks.values()) {
+    for (const bar of stack) {
+      if (!bar.involved) {
+        bar.endY = rowBoundaryY(totalRows);
+      }
     }
   }
 

@@ -454,6 +454,16 @@ describe('mapping a sequence source onto a frame', () => {
     expect(paintedWords(painted)).toContain('check this');
   });
 
+  it('clamps a note over the first participants inside the frame', () => {
+    const shapes = mappedMeasured(
+      'sequence\nAl -> Bo: hello\nnote over Al, Bo: both'
+    );
+    const note = shapes.find((shape) => shape.kind === 'sticky');
+
+    // Unclamped, this 360-wide pair note would stamp at x 84, left of 100 + 8.
+    expect(note).toMatchObject({ text: 'both', w: 360, x: 108 });
+  });
+
   it('draws a self-message as a staircase loop back to the same lifeline', () => {
     const shapes = mapped(
       'sequence\nAlice -> Alice: self call\nAlice -> Bob: hello'
