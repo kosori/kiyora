@@ -14,13 +14,9 @@ import { CodeLinkChip } from './code-link-chip';
 import { CodeMermaidHint } from './code-mermaid-hint';
 import { SAMPLE_SOURCE } from './code-sample';
 import { CodeStaleDialog } from './code-stale-dialog';
-import {
-  type CodeDrafts,
-  codeDraftsKey,
-  loadCodeDrafts,
-  saveCodeDrafts,
-} from './source-drafts';
+import type { CodeDrafts } from './source-drafts';
 import { SourceEditor, type SourceEditorHandle } from './source-editor';
+import { useCodeDrafts } from './use-code-drafts';
 import { usePlatform } from './use-platform';
 
 type Props = {
@@ -80,7 +76,9 @@ export const CodePanel = ({
   // Made only after the fonts are ready, so widths are never taken from a
   // fallback face the labels do not draw in; one promise serves every apply.
   const measurerRef = useRef<Promise<Measurer> | null>(null);
-  const [drafts, setDrafts] = useState<CodeDrafts>({});
+  const { drafts, reloadDrafts, replaceDrafts, saveFailed } = useCodeDrafts(
+    board.id
+  );
   const [sampleUntouched, setSampleUntouched] = useState(true);
   const [armedText, setArmedText] = useState<string | null>(null);
   const [statusText, setStatusText] = useState<{
@@ -97,16 +95,14 @@ export const CodePanel = ({
   useEffect(() => {
     // biome-ignore lint/suspicious/noUnnecessaryConditions: the mounted editor sets its handle before effects run
     editorRef.current?.focus();
-    setDrafts(loadCodeDrafts(board.id));
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === codeDraftsKey(board.id)) {
-        setDrafts(loadCodeDrafts(board.id));
-      }
-    };
-    window.addEventListener('storage', onStorage);
+  }, []);
 
-    return () => window.removeEventListener('storage', onStorage);
-  }, [board.id]);
+  // Unlinking re-reads the stored drafts, so a transferred orphan draft shows.
+  useEffect(() => {
+    if (linkedFrameId === null) {
+      reloadDrafts();
+    }
+  }, [linkedFrameId, reloadDrafts]);
   const value =
     frame === null
       ? (drafts.unbound ?? (sampleUntouched ? SAMPLE_SOURCE : ''))
@@ -154,13 +150,11 @@ export const CodePanel = ({
             )
           : { ...drafts.frames, [frame.id]: next };
       const nextDrafts: CodeDrafts = { ...drafts, frames };
-      setDrafts(nextDrafts);
-      saveCodeDrafts(board.id, nextDrafts);
+      replaceDrafts(nextDrafts);
       return;
     }
     const nextDrafts: CodeDrafts = { ...drafts, unbound: next };
-    setDrafts(nextDrafts);
-    saveCodeDrafts(board.id, nextDrafts);
+    replaceDrafts(nextDrafts);
   };
   const unlink = () => {
     onLinkedFrameChange(null);
@@ -171,6 +165,8 @@ export const CodePanel = ({
     setStatusText(null);
   };
   const runApply = async (force = false, textOverride?: string) => {
+    // Any attempt closes the confirmation first, so a rejection is never trapped behind it.
+    setConfirming(false);
     const text = textOverride ?? value;
     measurerRef.current ??= document.fonts.ready.then(() =>
       createTextMeasurer()
@@ -200,13 +196,11 @@ export const CodePanel = ({
       return;
     }
 
-    setConfirming(false);
     setArmedText(null);
     if (outcome.status === 'generated') {
       const cleared: CodeDrafts =
         drafts.frames === undefined ? {} : { frames: drafts.frames };
-      setDrafts(cleared);
-      saveCodeDrafts(board.id, cleared);
+      replaceDrafts(cleared);
       if (outcome.frameId !== undefined) {
         onLinkedFrameChange(outcome.frameId);
       }
@@ -223,8 +217,7 @@ export const CodePanel = ({
         Object.entries(drafts.frames ?? {}).filter(([id]) => id !== frame.id)
       );
       const cleared: CodeDrafts = { ...drafts, frames };
-      setDrafts(cleared);
-      saveCodeDrafts(board.id, cleared);
+      replaceDrafts(cleared);
     }
     setStatusText({
       forValue: text,
@@ -288,7 +281,6 @@ export const CodePanel = ({
 
   /** Cancels the stale confirmation, leaving board and text untouched. */
   const cancelConfirm = () => setConfirming(false);
-
   /** Confirms the stale confirmation, forcing the apply it paused. */
   const confirmApply = () => runApply(true);
   const buttonLabel = clearMode
@@ -334,6 +326,15 @@ export const CodePanel = ({
         ref={editorRef}
         value={value}
       />
+      {saveFailed ? (
+        <p
+          className='text-destructive text-xs'
+          data-testid='code-draft-save-status'
+          role='status'
+        >
+          Draft couldn't be saved in this browser.
+        </p>
+      ) : null}
       {convertedFrom !== null && convertedFrom === value ? (
         <p
           className='text-muted-foreground text-xs'
