@@ -83,7 +83,11 @@ export type FoundOp = {
 /** Full edge spellings and the native token each becomes; `OPEN` draws headless. */
 const FULL_OPS: readonly (readonly [string, string])[] = [
   ['<-.->', '<-.->'],
-  ['<-->', '<-->'],
+  // Mermaid's `<-->` is a solid bidirectional link, but the native
+  // `<-->` token is dashed; `<->` is the solid spelling, so both the
+  // dashed-looking and thick Mermaid forms land on it.
+  ['<-->', '<->'],
+  ['<==>', '<->'],
   ['-.->', '-.->'],
   ['<--', '<--'],
   ['==>', '->'],

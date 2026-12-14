@@ -40,6 +40,19 @@ const selectFrame = async (page: Page) => {
   await page.mouse.click(box.x + frame.x + frame.w - 20, box.y + frame.y + 280);
 };
 
+/** One drag on the canvas, in board pixels. */
+const drag = async (
+  page: Page,
+  from: { x: number; y: number },
+  to: { x: number; y: number }
+) => {
+  const box = await canvasBox(page);
+  await page.mouse.move(box.x + from.x, box.y + from.y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + to.x, box.y + to.y, { steps: 6 });
+  await page.mouse.up();
+};
+
 const openCode = async (page: Page) => {
   await page.getByTestId('rail-tab-code').click();
 };
@@ -171,4 +184,51 @@ test('a linked draft survives a reload without painting until applied', async ({
   await expect(source(page)).toHaveValue('Next draft');
   await expect(page.getByTestId('code-pending')).toContainText('Pending');
   await expect(clean(page, 'rectangle-1')).toHaveAttribute('d', stampedBox);
+});
+
+test('generating a big diagram fits it whole in the view', async ({ page }) => {
+  await openBoard(page, { id: 'big-board', shapes: [] });
+  await page.getByTestId('empty-code').click();
+
+  // A long rightward chain stamps a frame far wider than the window, so
+  // fitting it whole must zoom out from life size rather than land on it.
+  const chain = Array.from({ length: 14 }, (_, index) => `Node ${index + 1}`);
+  await source(page).fill(
+    `title Big\ndirection right\n\n${chain.join(' -> ')}`
+  );
+  await page.getByTestId('code-apply').click();
+
+  await expect(page.getByTestId('code-status')).toContainText('Added');
+  await expect(page.getByTestId('zoom-percentage')).not.toHaveText('100%');
+});
+
+test('confirming a stale apply the code rejects closes the dialog and says so', async ({
+  page,
+}) => {
+  await open(page);
+  await drawFrame(page);
+  await selectFrame(page);
+  await openCode(page);
+  await source(page).fill('Box');
+  await source(page).press('Control+Enter');
+  await expect(clean(page, 'rectangle-1')).toHaveAttribute('d', stampedBox);
+
+  // Hand-move the generated figure, which makes its frame stale.
+  await drag(page, { x: 180, y: 200 }, { x: 200, y: 200 });
+  await expect(page.getByTestId('code-link')).toContainText(
+    'was edited on the canvas'
+  );
+
+  await source(page).fill('->');
+  await source(page).press('Control+Enter');
+  await expect(page.getByTestId('code-armed')).toBeVisible();
+  await source(page).press('Control+Enter');
+  await expect(page.getByTestId('code-confirm')).toBeVisible();
+
+  await page.getByTestId('code-confirm-apply').click();
+
+  await expect(page.getByTestId('code-confirm')).toBeHidden();
+  await expect(page.getByTestId('code-status')).toContainText(
+    'Couldn’t draw this. Check the code and try again.'
+  );
 });

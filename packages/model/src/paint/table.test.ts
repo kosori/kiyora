@@ -159,7 +159,7 @@ describe('painting a table', () => {
     ]);
   });
 
-  it('paints a very long word without throwing, keeping it on its own line', () => {
+  it('paints a very long word hard-split across lines without throwing', () => {
     const word = 'Supercalifragilisticexpialidocious'.repeat(3);
     const painted = paintBoard(
       board([
@@ -172,8 +172,13 @@ describe('painting a table', () => {
       ]),
       { ...light, measure: fake }
     );
+    const lines = painted.children[0]?.text ?? [];
 
-    expect(painted.children[0]?.text?.[0]?.runs[0]?.text).toBe(word);
+    expect(lines[0]?.runs[0]?.text).toBe('Super');
+    expect(lines.length).toBeGreaterThan(1);
+    expect(
+      lines.map((line) => line.runs.map((run) => run.text).join('')).join('')
+    ).toBe(word);
   });
 
   it('paints only its authored box when the grid is empty', () => {

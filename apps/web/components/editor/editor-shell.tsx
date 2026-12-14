@@ -22,6 +22,7 @@ import { type RailPanel, RightRail } from './right-rail';
 import { SaveIndicator } from './save-indicator';
 import { SelectionAnnouncer } from './selection-announcer';
 import { ShortcutDialog } from './shortcut-dialog';
+import { transferOrphanedDraft } from './source-drafts';
 import { SyncIndicator } from './sync-indicator';
 import { ToolRail } from './tool-rail';
 import { useAppearance } from './use-appearance';
@@ -98,10 +99,13 @@ export const EditorShell = ({
       linkedFrameId !== null &&
       !board.shapes.some((shape) => shape.id === linkedFrameId)
     ) {
+      // The frame's unapplied typing moves to the unbound draft rather than
+      // being orphaned in storage under a frame that no longer exists.
+      transferOrphanedDraft(board.id, linkedFrameId);
       setLinkedFrameId(null);
       setDismissedFrameId(null);
     }
-  }, [board.shapes, linkedFrameId]);
+  }, [board.id, board.shapes, linkedFrameId]);
 
   const onLinkedFrameChange = useCallback(
     (frameId: string | null) => {

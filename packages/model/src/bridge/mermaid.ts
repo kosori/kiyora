@@ -1,6 +1,6 @@
 import type { Diagnostic } from '@kiyora/dsl';
 
-import { convertClassLine } from './mermaid-class';
+import { convertClassLine, prescanClassMembers } from './mermaid-class';
 import {
   flushMermaidClass,
   type MermaidClassState,
@@ -146,6 +146,11 @@ export const convertMermaid = (source: string): MermaidConversion | null => {
     found.family === 'erd' || found.family === 'class'
       ? newMermaidClassState(found.family)
       : null;
+  if (classState !== null && classState.kind === 'class') {
+    // Merge block-form and colon-form members per class before the
+    // single pass prints each class once at its first line.
+    prescanClassMembers(classState, lines, found.headerLine);
+  }
   let titleEmitted = false;
 
   for (let index = 0; index < lines.length; index += 1) {

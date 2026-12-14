@@ -11,7 +11,7 @@ import {
   SOURCE_INSET,
   subtreeIds,
 } from '@kiyora/model';
-import { revealCamera, toWorld, type Viewport, viewCentre } from './camera';
+import { fitCamera, toWorld, type Viewport, viewCentre } from './camera';
 import { DEFAULT_FRAME_SIZE } from './placement';
 import type { StoreCore } from './store-core';
 
@@ -75,7 +75,7 @@ export type SourceCommands = {
    * the board already holds — or at the centre of `viewport` on an empty
    * board — sized to hold what it stamps. The frame and its shapes land as one
    * gesture, so one undo takes them all back, and the frame is left selected
-   * and revealed in the view. A text that stamps nothing is `rejected`: no
+   * and fitted whole in the view. A text that stamps nothing is `rejected`: no
    * frame is born for an empty diagram.
    */
   generateSource: (
@@ -332,18 +332,17 @@ export const createSourceCommands = (core: StoreCore): SourceCommands => ({
       shapes: [...board.shapes, frame, ...mapped.shapes],
     });
 
-    // View only, never history: the new frame is the selection, and the camera
-    // pans the least that reveals it. A zero viewport reveals nothing.
+    // View only, never history: the new frame is the selection, and the
+    // camera fits it whole in the viewport. No viewport — or a zero one,
+    // which fits nothing — leaves the camera exactly as it was.
     core.select([frame.id]);
     if (viewport !== undefined && viewport.w > 0 && viewport.h > 0) {
       core.setView({
         ...core.view(),
-        camera: revealCamera(core.view().camera, viewport, {
-          h: frame.h,
-          w: frame.w,
-          x: frame.x,
-          y: frame.y,
-        }),
+        camera: fitCamera(
+          { h: frame.h, w: frame.w, x: frame.x, y: frame.y },
+          viewport
+        ),
       });
     }
 
