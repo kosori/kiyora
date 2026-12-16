@@ -37,8 +37,7 @@
             "line": 3
           }
         },
-        "shape": "rectangle",
-        "corner": "rounded"
+        "shape": "stadium"
       },
       {
         "id": "active",

@@ -296,6 +296,8 @@ export {
   DEFAULT_TABLE_ROWS,
   DEFAULT_TABLE_SIZE,
   emptyTableRows,
+  HEADER_UNITS,
+  rowHeightsOf,
   type TableCell,
   type TableCellBox,
   tableCellAt,

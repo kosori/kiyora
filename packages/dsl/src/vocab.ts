@@ -8,11 +8,12 @@
  * nearest Kiyora palette hue.
  */
 
-/** Canonical shape names (57). */
+/** Canonical shape names (58). */
 export const SHAPES = [
 	'rectangle',
 	'ellipse',
 	'circle',
+	'stadium',
 	'diamond',
 	'cylinder',
 	'queue',
@@ -481,6 +482,85 @@ export const STANDALONE_FAMILIES = [
 
 /** Unsupported graph-family keywords → refused with `unsupported-family`. */
 export const UNSUPPORTED_GRAPH_FAMILIES = ['wireframe'] as const;
+
+/**
+ * Further native family words refused by first token. Kept apart from
+ * `STANDALONE_FAMILIES` so the bridge's near-family suggestions do not
+ * offer them (`Cache` must not be told it almost names `cycle`).
+ */
+export const NATIVE_REFUSED_FAMILIES = [
+	'timeline',
+	'venn',
+	'matrix',
+	'cycle',
+	'funnel',
+	'pyramid',
+] as const;
+
+/** Chart kinds named after the bare `chart` header, e.g. `chart bar`. */
+export const CHART_KINDS = [
+	'bar',
+	'column',
+	'line',
+	'area',
+	'scatter',
+	'pie',
+	'donut',
+	'doughnut',
+	'radar',
+	'quadrant',
+	'sparkline',
+	'xychart',
+] as const;
+
+/**
+ * Tokens that, as a line's second word, make the first word a node in a
+ * declaration or edge (`timeline = X`, `venn -> db`) rather than a header:
+ * the connector tokens plus `=`, `---` and `==>`.
+ */
+export const DECLARATION_TOKENS: readonly string[] = [
+	'=',
+	'---',
+	'==>',
+	...ARROWS,
+];
+
+/**
+ * The unsupported family word a line's first token names, or `null`.
+ * Matching is first-token and exact-case: a native word must be written
+ * exactly in lowercase (`timeline` refuses, `Timeline` is a node), as
+ * must `chart`, whose kinds match case-insensitively. A declaration or
+ * edge token as the second word (`timeline = X`, `venn -> db`) draws as
+ * a graph instead of refusing.
+ */
+export function unsupportedFamilyWord(line: string): string | null {
+	const [token0 = '', token1] = line.trim().split(/\s+/);
+	if (!token0) {
+		return null;
+	}
+	const isDeclaration =
+		token1 !== undefined && DECLARATION_TOKENS.includes(token1);
+	if (token0 === 'chart') {
+		if (token1 === undefined) {
+			return 'chart';
+		}
+
+		return !isDeclaration &&
+			(CHART_KINDS as readonly string[]).includes(token1.toLowerCase())
+			? 'chart'
+			: null;
+	}
+	const refused = [
+		...STANDALONE_FAMILIES,
+		...UNSUPPORTED_GRAPH_FAMILIES,
+		...NATIVE_REFUSED_FAMILIES,
+	] as readonly string[];
+	if (!refused.includes(token0) || isDeclaration) {
+		return null;
+	}
+
+	return token0;
+}
 
 /** The five v1 graph-family variants. */
 export type Family =

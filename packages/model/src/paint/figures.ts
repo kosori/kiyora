@@ -110,9 +110,23 @@ const rawGroupBounds = (
 };
 
 /**
- * The padded box a labelled group paints into: its members' union grown by
- * the container's pad, a labelled child contributing its own padded box so
- * the containers nest instead of collapsing onto the same line.
+ * The raw box a labelled group pads: the union of its members, unless the
+ * group carries a stamped box wider than that union on either axis — a lane
+ * group stretched by the layout to the widest lane — in which case the
+ * stamped box is the basis, so every lane band paints at the stretched
+ * width. A manual group carries a zero box and a normal source group is
+ * stamped at its union, so both keep the derived box.
+ */
+const labelledBasis = (group: Shape, derived: Bounds): Bounds =>
+  group.w > 0 && group.h > 0 && (group.w > derived.w || group.h > derived.h)
+    ? { h: group.h, w: group.w, x: group.x, y: group.y }
+    : derived;
+
+/**
+ * The padded box a labelled group paints into: its raw basis grown by the
+ * container's pad, a labelled child contributing its own padded box (from
+ * its own raw basis, stamped wider or not) so the containers nest instead
+ * of collapsing onto the same line.
  */
 const labelledGroupBounds = (
   group: Shape,
@@ -141,15 +155,16 @@ const labelledGroupBounds = (
   }
   const raw = unionOf(boxes);
 
-  return raw === null ? null : paddedBounds(raw);
+  return raw === null ? null : paddedBounds(labelledBasis(group, raw));
 };
 
 /**
- * The box a group paints into: everything it holds, derived from its members
- * and never read from the copy stored on the group. An unlabelled group is
- * exactly that union; a labelled one is padded for its container. A group
- * that holds nothing derives nothing, whether it sits at the top level or
- * inside another group.
+ * The box a group paints into: everything it holds, derived from its members.
+ * An unlabelled group is exactly that union and never reads the copy stored
+ * on the group; a labelled one is padded for its container, around a stamped
+ * box wider than the union when the layout stretched it (see
+ * `labelledBasis`). A group that holds nothing derives nothing, whether it
+ * sits at the top level or inside another group.
  */
 const groupBounds = (group: Shape, shapes: readonly Shape[]): Bounds | null => {
   const seen = new Set<string>([group.id]);
@@ -163,9 +178,9 @@ const groupBounds = (group: Shape, shapes: readonly Shape[]): Bounds | null => {
  * The box a shape paints into against the board it is drawn with. A connector's
  * box is derived from the ends it resolves — the stored one is only its
  * fallback footprint — and a group's from its members, a labelled group's
- * padded for the container it paints, so selection and the
- * artifact never read a stale box. A group that holds nothing has no extent;
- * its stored box is a stand-in that nothing reads.
+ * padded for the container it paints (around a stamped wider box when the
+ * layout stretched it), so selection and the artifact never read a stale
+ * box. A group that holds nothing has no extent.
  */
 export const shapeBounds = (shape: Shape, shapes: readonly Shape[]): Bounds => {
   if (shape.kind === 'connector') {

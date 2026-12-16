@@ -59,10 +59,9 @@ import {
 	isBidirectional,
 	isDotted,
 	resolveFill,
-	STANDALONE_FAMILIES,
 	slugify,
-	UNSUPPORTED_GRAPH_FAMILIES,
 	uniqueId,
+	unsupportedFamilyWord,
 } from './vocab';
 
 const STATEMACHINE_START_KEYWORDS = ['start', 'begin', 'initial'] as const;
@@ -153,9 +152,9 @@ export function parseGraph(source: string): ParseResult {
 		}
 		// The first non-empty line picks the family. A recognized graph
 		// header (whole-line match) selects that family; a recognized but
-		// unsupported header is reported once with `unsupported-family` and
-		// consumed, then the remaining lines parse as the default
-		// architecture family; anything else falls through to that default.
+		// unsupported header (first-token match) is reported once with
+		// `unsupported-family` and consumed, then the remaining lines parse
+		// as the default architecture family; anything else falls through.
 		if (state.family === null) {
 			const detect = detectFamily(line, span, state.diagnostics);
 			state.family = detect.family ?? 'architecture';
@@ -293,9 +292,10 @@ type FamilyDetect = { family: Family | null; skipLine: boolean };
 /**
  * Detect a family header on the first non-empty line. A recognized graph
  * keyword selects that family (the line is consumed). A recognized but
- * unsupported family keyword produces one `unsupported-family` error and
- * the line is consumed; the rest of the file keeps parsing. Anything else is
- * left for the regular statement parser with the default architecture family.
+ * unsupported family — matched by first token, `unsupportedFamilyWord` —
+ * produces one `unsupported-family` error at the first token and the line
+ * is consumed; the rest of the file keeps parsing. Anything else is left
+ * for the regular statement parser with the default architecture family.
  */
 function detectFamily(
 	line: string,
@@ -307,15 +307,13 @@ function detectFamily(
 	if (family !== undefined) {
 		return { family: family as Family, skipLine: true };
 	}
-	if (
-		(STANDALONE_FAMILIES as readonly string[]).includes(word) ||
-		(UNSUPPORTED_GRAPH_FAMILIES as readonly string[]).includes(word)
-	) {
+	const refused = unsupportedFamilyWord(line);
+	if (refused !== null) {
 		diagnostics.push({
 			code: 'unsupported-family',
-			message: `unsupported family "${line}"`,
+			message: `unsupported family "${refused}"`,
 			severity: 'error',
-			span,
+			span: spanAt(span.start.line, 1, refused.length),
 		});
 		return { family: null, skipLine: true };
 	}
@@ -647,6 +645,7 @@ function buildDiagram(state: GraphState): {
 	}
 	const isBlock =
 		family === 'flowchart' || family === 'bpmn' || family === 'orgchart';
+	const flowsDown = family === 'flowchart' || family === 'orgchart';
 	for (const node of state.nodes) {
 		if (family !== 'statemachine') {
 			if (isBlock) {
@@ -681,10 +680,7 @@ function buildDiagram(state: GraphState): {
 			continue;
 		}
 
-		if (!node.shape) {
-			node.shape = 'rectangle';
-			node.corner ??= 'rounded';
-		}
+		node.shape ??= 'stadium';
 	}
 	if (state.defaultFill) {
 		for (const node of state.nodes) {
@@ -707,7 +703,7 @@ function buildDiagram(state: GraphState): {
 		title: string;
 		variant?: 'orgchart' | 'statemachine';
 	} = {
-		direction: state.direction ?? (isBlock ? 'down' : 'right'),
+		direction: state.direction ?? (flowsDown ? 'down' : 'right'),
 		edges: state.edges,
 		groups: state.groups,
 		kind: 'graph',

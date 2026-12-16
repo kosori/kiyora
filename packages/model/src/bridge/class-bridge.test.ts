@@ -79,6 +79,10 @@ const board = (shapes: readonly Shape[] = []): Board =>
 const mapped = (source: string): readonly Shape[] =>
   mapSource(source, frame(), style, board().shapes).shapes;
 
+/** The shapes a class source stamps when a measurer sizes its tables. */
+const mappedMeasured = (source: string): readonly Shape[] =>
+  mapSource(source, frame(), style, board().shapes, { measure: fake }).shapes;
+
 /** The entity tables a mapped source stamped, in stamp order. */
 const tablesOf = (shapes: readonly Shape[]): TableShape[] =>
   shapes.filter((shape): shape is TableShape => shape.kind === 'data-table');
@@ -118,6 +122,7 @@ describe('mapping a class source onto a frame', () => {
       kind: 'data-table',
       parentId: 'frame-1',
       style: { fill: 'red', fillStyle: 'outline' },
+      textStyle: { align: 'left', size: 16, valign: 'middle' },
     });
     expect(users?.rows).toEqual([
       ['Users'],
@@ -144,6 +149,43 @@ describe('mapping a class source onto a frame', () => {
     // Six rows at 32 a row clears the 100 minimum; three rows does not.
     expect(users).toMatchObject({ h: 192, w: 240 });
     expect(posts).toMatchObject({ h: 100, w: 240 });
+  });
+
+  it('widens a measured table past the minimum for a long field, never past the cap', () => {
+    const source = [
+      'erd',
+      'class Wrapped {',
+      '  aVeryLongFieldNameThatExceedsTheWidestTableWidthByFar string',
+      '}',
+      'class Short {',
+      '  id int pk',
+      '}',
+    ].join('\n');
+    const [wrapped, short] = tablesOf(mappedMeasured(source));
+
+    expect(wrapped?.w).toBe(480);
+    expect(short).toMatchObject({ w: 240 });
+  });
+
+  it('grows a measured table for a field that wraps, and keeps the legacy box unmeasured', () => {
+    const source = [
+      'erd',
+      'class Wrapped {',
+      '  aVeryLongFieldNameThatExceedsTheWidestTableWidthByFar string',
+      '}',
+      'class Short {',
+      '  id int pk',
+      '}',
+    ].join('\n');
+    const [wrapped, short] = tablesOf(mappedMeasured(source));
+    const [legacyWrapped, legacyShort] = tablesOf(mapped(source));
+
+    // Header 40 plus one wrapped body row of two lines: 2 * 21 + 16.
+    expect(wrapped?.h).toBe(98);
+    expect(short?.h).toBeGreaterThan(40);
+    expect(wrapped?.h).toBeGreaterThan(short?.h ?? 0);
+    expect(legacyWrapped).toMatchObject({ h: 100, w: 240 });
+    expect(legacyShort).toMatchObject({ h: 100, w: 240 });
   });
 
   it('paints the header and every cell the table holds', () => {

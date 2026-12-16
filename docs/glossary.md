@@ -74,7 +74,7 @@ A shape kind (`ink`): a freehand stroke drawn as one path from authored points, 
 _Avoid_: Scribble, mark, annotation, drawing
 
 **Table**:
-A shape kind (`data-table`): rows and columns of typed cells inside its authored box, with an authored header row. The columns and the row count are authored; every cell size is derived by dividing the box evenly, so resizing a table scales the whole grid and no cell size is stored. An empty table paints its authored box and nothing else. The wireframe `table` figure is a Control, not this kind.
+A shape kind (`data-table`): rows and columns of typed cells inside its authored box, with an authored header row. The columns and the row count are authored; the columns divide the box evenly and a header row takes a taller share than a body row, so resizing a table scales the whole grid and no cell size is stored. An empty table paints its authored box and nothing else. The wireframe `table` figure is a Control, not this kind.
 _Avoid_: Grid, spreadsheet, data grid
 
 **Chart**:

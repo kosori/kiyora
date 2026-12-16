@@ -75,21 +75,15 @@ const SEQUENCE_UNDRAWN = [
   'autonumber',
   'box',
   'rect',
-  'loop',
-  'alt',
-  'opt',
-  'par',
-  'break',
-  'end',
-  'else',
-  'and',
   'create',
   'destroy',
 ] as const;
 
 /**
  * One warning per mindmap subtree running deeper than six levels, at the
- * branch where depth seven begins. The levels still stamp, unfolded.
+ * branch where depth seven begins. Those levels are not drawn: the warning
+ * stays as a deliberate honesty divergence (invariant 7) from Koboyo's
+ * silent truncation.
  */
 const mindmapDepthWarnings = (diagram: MindMapDiagram): Diagnostic[] => {
   const warnings: Diagnostic[] = [];
@@ -97,7 +91,7 @@ const mindmapDepthWarnings = (diagram: MindMapDiagram): Diagnostic[] => {
     if (depth === 7) {
       warnings.push({
         code: 'attribute-ignored',
-        message: "mindmap levels beyond 6 aren't folded",
+        message: "mindmap levels beyond 6 aren't drawn",
         severity: 'warning',
         span: branch.span,
       });
@@ -114,9 +108,9 @@ const mindmapDepthWarnings = (diagram: MindMapDiagram): Diagnostic[] => {
 
 /**
  * A warning for every sequence line the bridge does not draw yet, one per
- * line at the span of the whole line: a fragment bracket or a lifecycle verb
- * the parser reads past. Everything else on the line — the core participants
- * and messages — still stamps.
+ * line at the span of the whole line: a lifecycle verb the parser reads past.
+ * Everything else on the line — the core participants and messages — still
+ * stamps.
  */
 const sequenceUndrawnWarnings = (source: string): Diagnostic[] => {
   const warnings: Diagnostic[] = [];
@@ -159,7 +153,10 @@ const undrawnWarnings = (
   );
   diagramField('legend', diagram.legend !== undefined);
   diagramField('kanban', diagram.kanban === true);
-  diagramField('swimlanes', diagram.swimlanes === true);
+  diagramField(
+    'swimlanes',
+    diagram.swimlanes === true && diagram.groups.length === 0
+  );
   for (const node of diagram.nodes) {
     if (node.icon !== undefined && nodeBadge(diagram, node) === undefined) {
       warnings.push(undrawnWarning('icon', node.span));

@@ -119,7 +119,7 @@ describe('diagnosing a source', () => {
     const diagnostics = diagnoseSource(source);
 
     expect(diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
-      "mindmap levels beyond 6 aren't folded",
+      "mindmap levels beyond 6 aren't drawn",
     ]);
     expect(diagnostics[0]?.code).toBe('attribute-ignored');
     expect(diagnostics[0]?.severity).toBe('warning');
@@ -135,19 +135,19 @@ describe('diagnosing a source', () => {
     expect(stamps('sequence\nA -> B')).toBe(true);
   });
 
-  it('warns on sequence lines it does not draw yet, and the rest still stamps', () => {
+  it('warns on a braceless block opener and a bare end from the parser, and the rest still stamps', () => {
     const source =
       'sequence\nactivate Alice\nnote over Alice: hi\nloop Daily\nAlice -> Bob: hello\nend';
     const diagnostics = diagnoseSource(source);
 
     expect(diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
-      "loop isn't drawn yet",
-      "end isn't drawn yet",
+      '"loop Daily" opens no block',
+      '"end" without a block',
     ]);
     expect(
       diagnostics.every(
         (diagnostic) =>
-          diagnostic.code === 'attribute-ignored' &&
+          diagnostic.code === 'unmatched-block' &&
           diagnostic.severity === 'warning'
       )
     ).toBe(true);
@@ -188,6 +188,94 @@ describe('diagnosing a source', () => {
       expect(diagnostics[0]?.span.start.line).toBe(1);
       expect(stamps(`${family}\nBox`)).toBe(false);
     }
+  });
+
+  it('refuses unsupported headers by first token, bare or with trailing args, with one diagnostic', () => {
+    const mermaid = [
+      'stateDiagram',
+      'stateDiagram-v2',
+      'gitGraph',
+      'pie',
+      'journey',
+      'quadrantChart',
+      'requirementDiagram',
+      'xychart-beta',
+      'sankey-beta',
+      'packet-beta',
+      'packet',
+      'block-beta',
+      'architecture-beta',
+      'swimlane-beta',
+      'treeView-beta',
+      'venn-beta',
+      'zenuml',
+      'C4Context',
+    ];
+    const native = [
+      'gantt',
+      'gitgraph',
+      'sankey',
+      'infographic',
+      'wireframe',
+      'timeline',
+      'venn',
+      'matrix',
+      'cycle',
+      'funnel',
+      'pyramid',
+    ];
+    const cases = [
+      ...mermaid.flatMap((header) => [
+        {
+          first: header,
+          message: `Mermaid ${header} diagrams aren't supported yet`,
+        },
+        {
+          first: `${header} extra`,
+          message: `Mermaid ${header} diagrams aren't supported yet`,
+        },
+      ]),
+      ...native.flatMap((word) => [
+        { first: word, message: `unsupported family "${word}"` },
+        { first: `${word} extra`, message: `unsupported family "${word}"` },
+      ]),
+      { first: 'chart', message: 'unsupported family "chart"' },
+      { first: 'chart bar', message: 'unsupported family "chart"' },
+      { first: 'chart pie', message: 'unsupported family "chart"' },
+    ];
+
+    for (const { first, message } of cases) {
+      const diagnostics = diagnoseSource(`${first}\nBox`);
+      const [token0 = ''] = first.split(/\s+/);
+
+      expect(diagnostics).toHaveLength(1);
+      expect(diagnostics[0]?.code).toBe('unsupported-family');
+      expect(diagnostics[0]?.severity).toBe('error');
+      expect(diagnostics[0]?.message).toBe(message);
+      expect(diagnostics[0]?.span.start).toEqual({ column: 1, line: 1 });
+      expect(diagnostics[0]?.span.end.column).toBe(token0.length);
+      expect(stamps(`${first}\nBox`)).toBe(false);
+    }
+  });
+
+  it('draws a capitalised Timeline and refusal words in declarations as a graph', () => {
+    for (const source of [
+      'Timeline\nA -> B',
+      'chart = Revenue\nchart -> db',
+      'pie-chart = X\npie-chart -> db',
+      'venn -> db',
+      'timeline = X\ntimeline -> db',
+    ]) {
+      expect(
+        diagnoseSource(source).filter(
+          (diagnostic) =>
+            diagnostic.code === 'unsupported-family' &&
+            diagnostic.severity === 'error'
+        )
+      ).toEqual([]);
+      expect(stamps(source)).toBe(true);
+    }
+    expect(diagnoseSource('Timeline\nA -> B')).toEqual([]);
   });
 
   it('converts a Mermaid sequence instead of refusing it', () => {
@@ -300,11 +388,14 @@ describe('diagnosing a source', () => {
     expect(stamps('orgchart\nBoss -> Worker [head: arrow]')).toBe(true);
   });
 
-  it('still warns that bpmn swimlanes are not drawn', () => {
-    const source = 'bpmn\ngroup Lane {\n  A\n}\nA -> B';
+  it('warns about undrawn bpmn swimlanes only without a lane group', () => {
+    const bare = 'bpmn\nA -> B';
+    const grouped = 'bpmn\ngroup Lane {\n  A\n}\nA -> B';
 
-    expect(messagesOf(source)).toContain("swimlanes isn't drawn yet");
-    expect(stamps(source)).toBe(true);
+    expect(messagesOf(bare)).toContain("swimlanes isn't drawn yet");
+    expect(stamps(bare)).toBe(true);
+    expect(messagesOf(grouped)).not.toContain("swimlanes isn't drawn yet");
+    expect(stamps(grouped)).toBe(true);
   });
 
   it('leaves a clean graph with no undrawn warnings', () => {

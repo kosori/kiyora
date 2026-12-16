@@ -313,6 +313,59 @@ describe('mapping a mindmap source onto a frame', () => {
     expect(repeated.at(-1)).toMatchObject({ kind: 'text', text: 'Main' });
   });
 
+  it('folds a depth-eight chain at depth six, dropping deeper nodes entirely', () => {
+    const chain = (toDepth: number) => {
+      const lines = ['mindmap', 'root Level0'];
+      for (let depth = 1; depth <= toDepth; depth += 1) {
+        lines.push(`${' '.repeat((depth - 1) * 2)}- Level${depth}`);
+      }
+
+      return lines.join('\n');
+    };
+    const shapes = mapped(chain(8));
+    const rectangles = shapes.filter(
+      (shape): shape is FigureShape => shape.kind === 'rectangle'
+    );
+    const connectors = shapes.filter(
+      (shape): shape is ConnectorShape => shape.kind === 'connector'
+    );
+    const ids = new Set(rectangles.map((shape) => shape.id));
+    const painted = paintedWords(
+      paintBoard(board(shapes), { measure: fake, theme: 'light' })
+    );
+
+    expect(rectangles.map((shape) => shape.text)).toEqual([
+      'Level0',
+      'Level1',
+      'Level2',
+      'Level3',
+      'Level4',
+      'Level5',
+      'Level6',
+    ]);
+    expect(connectors).toHaveLength(6);
+    for (const connector of connectors) {
+      expect(
+        connector.from.kind === 'bound' && ids.has(connector.from.shapeId)
+      ).toBe(true);
+      expect(
+        connector.to.kind === 'bound' && ids.has(connector.to.shapeId)
+      ).toBe(true);
+    }
+    expect(painted).toContain('Level6');
+    expect(painted).not.toContain('Level7');
+    expect(painted).not.toContain('Level8');
+    // A chain ending at depth six stamps unchanged.
+    const shallow = mapped(chain(6));
+
+    expect(shallow.filter((shape) => shape.kind === 'rectangle')).toHaveLength(
+      7
+    );
+    expect(shallow.filter((shape) => shape.kind === 'connector')).toHaveLength(
+      6
+    );
+  });
+
   it('paints the root and its branches', () => {
     const shapes = mapped(PLAN);
     const painted = paintedWords(

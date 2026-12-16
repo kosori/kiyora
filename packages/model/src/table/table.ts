@@ -5,7 +5,8 @@ import { turn } from '../paint/turn';
 /**
  * The table kind's derived geometry: the cells a box divides into, the cell a
  * point lands on, and the structure edits the Inspector makes. Nothing here is
- * stored, so a resize reaches every cell without a repair pass.
+ * stored, so a resize reaches every cell without a repair pass. Columns divide
+ * the box evenly; a header row takes a taller share than a body row.
  */
 
 /** The size a click places a table: room for a small grid. */
@@ -38,13 +39,32 @@ export const emptyTableRows = (
 ): string[][] =>
   Array.from({ length: rows }, () => Array.from({ length: columns }, () => ''));
 
+/** The share a header row takes against one share per body row, when rows are weighted. */
+export const HEADER_UNITS = 1.25;
+
 /** The width one column takes when the authored box is divided evenly. */
 const columnWidth = (shape: TableShape): number =>
   shape.columns === 0 ? 0 : shape.w / shape.columns;
 
-/** The height one row takes when the authored box is divided evenly. */
-const rowHeight = (shape: TableShape): number =>
-  shape.rows.length === 0 ? 0 : shape.h / shape.rows.length;
+/**
+ * Every row's height, in board units: with a header row it takes
+ * `HEADER_UNITS` shares against one per body row, scaled to the box height;
+ * without one the box divides evenly, as it always has.
+ */
+export const rowHeightsOf = (shape: TableShape): number[] => {
+  const count = shape.rows.length;
+  if (count === 0) {
+    return [];
+  }
+  if (!shape.headerRow) {
+    return Array.from({ length: count }, () => shape.h / count);
+  }
+  const total = HEADER_UNITS + (count - 1);
+
+  return Array.from({ length: count }, (_, index) =>
+    index === 0 ? (shape.h * HEADER_UNITS) / total : shape.h / total
+  );
+};
 
 /**
  * One cell's box in board coordinates, with no rotation applied. The cell is a
@@ -55,12 +75,19 @@ export const tableCellBox = (
   shape: TableShape,
   row: number,
   column: number
-): TableCellBox => ({
-  h: rowHeight(shape),
-  w: columnWidth(shape),
-  x: shape.x + column * columnWidth(shape),
-  y: shape.y + row * rowHeight(shape),
-});
+): TableCellBox => {
+  const heights = rowHeightsOf(shape);
+  const y = heights
+    .slice(0, row)
+    .reduce((offset, height) => offset + height, shape.y);
+
+  return {
+    h: heights[row] ?? 0,
+    w: columnWidth(shape),
+    x: shape.x + column * columnWidth(shape),
+    y,
+  };
+};
 
 /** The text one cell carries, or the empty string for a cell no row holds. */
 export const tableCellText = (
@@ -84,7 +111,17 @@ export const tableCellAt = (
   const centre = { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 };
   const local = turn(point, centre, -shape.rotation);
   const column = Math.floor((local.x - shape.x) / columnWidth(shape));
-  const row = Math.floor((local.y - shape.y) / rowHeight(shape));
+  let row = -1;
+  let remaining = local.y - shape.y;
+  const heights = rowHeightsOf(shape);
+  for (let index = 0; index < heights.length; index += 1) {
+    const height = heights[index] ?? 0;
+    if (remaining >= 0 && remaining < height) {
+      row = index;
+      break;
+    }
+    remaining -= height;
+  }
 
   if (
     column < 0 ||

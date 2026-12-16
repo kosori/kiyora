@@ -76,7 +76,7 @@ export const RightRail = ({
       {panel === null ? null : (
         <section
           aria-label={panel === 'deck' ? 'Slides' : 'Diagram as code'}
-          className='chrome-surface chrome-card pointer-events-auto flex max-h-[calc(100svh-5rem)] w-[22rem] flex-col overflow-hidden'
+          className='chrome-surface chrome-card pointer-events-auto flex max-h-[calc(100svh-5rem)] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden'
           data-testid='rail-panel'
           id={`rail-panel-${panel}`}
         >

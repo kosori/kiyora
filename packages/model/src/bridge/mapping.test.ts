@@ -562,8 +562,8 @@ describe('mapping a source onto a frame', () => {
     expect(connector.end).toBe('none');
   });
 
-  it('stamps a bpmn lane as a Group holding its nodes', () => {
-    const shapes = stamp('bpmn\ngroup Lane {\n  A\n  B\n}\nA -> B');
+  it('stamps a bpmn lane as a Group, its flow left to right by rank', () => {
+    const shapes = stamp('bpmn\ngroup Lane {\n  A\n  B\n}\nA -> B\nB -> C');
     const lane = shapes.find((shape) => shape.kind === 'group');
     if (lane === undefined) {
       throw new Error('the source produced no group');
@@ -571,6 +571,9 @@ describe('mapping a source onto a frame', () => {
     expect(lane.text).toBe('Lane');
     expect(named(shapes, 'A').parentId).toBe(lane.id);
     expect(named(shapes, 'B').parentId).toBe(lane.id);
+    expect(named(shapes, 'B').x).toBeGreaterThan(named(shapes, 'A').x);
+    expect(named(shapes, 'C').x).toBe(named(shapes, 'A').x);
+    expect(named(shapes, 'C').y).toBeGreaterThan(named(shapes, 'B').y);
   });
 
   it('paints a statemachine start as a circle and its end as a double circle', () => {
@@ -578,7 +581,7 @@ describe('mapping a source onto a frame', () => {
     const end = stamp('statemachine\nIdle -> [*]');
     expect(named(start, '[*]').kind).toBe('circle');
     expect(named(end, '[*]').kind).toBe('double-circle');
-    expect(named(start, 'Idle').kind).toBe('rectangle');
+    expect(named(start, 'Idle').kind).toBe('stadium');
   });
 
   it('widens a graph node to its measured label only when handed a measurer', () => {

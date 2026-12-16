@@ -322,6 +322,18 @@ describe('heads, chosen per end', () => {
     expect(heads(ink)[1]).toBeUndefined();
   });
 
+  it('draws crow-one as two bars straddling its centre, six units apart', () => {
+    const ink = connectorInk(
+      connector({ end: 'crow-one', start: 'none' }),
+      shapes
+    );
+
+    const [only] = heads(ink);
+    expect(only?.d).toBe('M 289.8 36 L 289.8 24 M 295.8 36 L 295.8 24');
+    expect(only?.d.match(/M /g)).toHaveLength(2);
+    expect(heads(ink)[1]).toBeUndefined();
+  });
+
   it('draws no head at all when both ends are none', () => {
     const ink = connectorInk(connector({ end: 'none', start: 'none' }), shapes);
 

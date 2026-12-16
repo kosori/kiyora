@@ -48,6 +48,8 @@ export type {
 	ParseResult,
 	Position,
 	Relation,
+	SeqBlock,
+	SeqBlockKind,
 	SeqNote,
 	SequenceDiagram,
 	Span,
@@ -57,6 +59,7 @@ export type { Direction, Family, Frame, Head, Shape } from './vocab';
 export {
 	ARROWS,
 	CARDINALITY,
+	CHART_KINDS,
 	CLASS_ARROWS,
 	COLOR_ALIASES,
 	COLORS,
@@ -67,6 +70,7 @@ export {
 	FILLS,
 	FRAMES,
 	HEADS,
+	NATIVE_REFUSED_FAMILIES,
 	resolveColor,
 	resolveCorner,
 	resolveFill,
@@ -80,6 +84,7 @@ export {
 	UML_RELATIONS,
 	UNSUPPORTED_GRAPH_FAMILIES,
 	uniqueId,
+	unsupportedFamilyWord,
 } from './vocab';
 
 /**

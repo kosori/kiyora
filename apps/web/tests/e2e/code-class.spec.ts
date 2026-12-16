@@ -60,7 +60,7 @@ test('an ERD source paints its table header and fields', async ({ page }) => {
   await expect.poll(() => board(page).textContent()).toContain('ERD');
   await expect(
     board(page).locator('path[data-shape^="connector-"]').first()
-  ).toHaveAttribute('d', 'M 364 214 L 444 214');
+  ).toHaveAttribute('d', 'M 364 221 L 444 221');
 });
 
 test('a mindmap source paints its root and branches', async ({ page }) => {

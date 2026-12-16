@@ -265,10 +265,11 @@ describe('painting a group', () => {
     expect(words).toEqual(['Web']);
     expect(container?.text?.[0]).toMatchObject({
       align: 'left',
-      size: 12,
-      x: 12,
-      y: 0,
+      fill: '#868e96',
+      size: 14,
+      x: 4,
     });
+    expect(container?.text?.[0]?.y).toBeCloseTo(-1);
     expect(container?.children[0]?.paths[0]?.d).toBe(
       'M 20 30 L 120 30 L 120 90 L 20 90 Z'
     );

@@ -79,7 +79,7 @@ export const SelectionToolbar = () => {
       {open ? (
         <section
           aria-label='Style'
-          className='chrome-surface chrome-card pointer-events-auto absolute bottom-12 left-1/2 flex max-h-[min(60svh,34rem)] w-[19rem] -translate-x-1/2 flex-col overflow-hidden'
+          className='chrome-surface chrome-card pointer-events-auto absolute bottom-12 left-1/2 flex max-h-[min(60svh,34rem)] w-[min(19rem,calc(100vw-2rem))] -translate-x-1/2 flex-col overflow-hidden'
           data-testid='styles-panel'
         >
           <div className='flex shrink-0 items-center justify-between px-3 py-2'>

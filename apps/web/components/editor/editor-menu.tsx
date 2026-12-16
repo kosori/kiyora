@@ -108,7 +108,7 @@ export const EditorMenu = ({
       {open ? (
         <div
           aria-label='Board menu'
-          className='chrome-surface chrome-card absolute top-10 left-0 z-50 flex max-h-[calc(100svh-5rem)] w-80 flex-col gap-2 overflow-y-auto p-2'
+          className='chrome-surface chrome-card absolute top-10 left-0 z-50 flex max-h-[calc(100svh-5rem)] w-[min(20rem,calc(100vw-2rem))] flex-col gap-2 overflow-y-auto p-2'
           data-testid='menu-panel'
           role='dialog'
         >

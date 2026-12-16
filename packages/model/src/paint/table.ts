@@ -1,5 +1,5 @@
 import type { TableShape } from '../board/table';
-import { tableCellBox } from '../table/table';
+import { rowHeightsOf, tableCellBox } from '../table/table';
 import { type PaintText, textInBox } from '../text/layout';
 import { DEFAULT_TEXT_STYLE } from '../text/style';
 import { paintBox } from './box';
@@ -47,19 +47,25 @@ const columnRule = (
   strokeWidth: 1,
 });
 
-/** One internal horizontal rule at `row` of `rows`. */
+/** One internal horizontal rule above `row`, at its derived cumulative height. */
 const rowRule = (
   shape: TableShape,
   row: number,
   context: PaintContext
-): PaintPath => ({
-  d: polyline(shape, [
-    [0, row / shape.rows.length],
-    [1, row / shape.rows.length],
-  ]),
-  stroke: gridInk(context, shape.opacity),
-  strokeWidth: 1,
-});
+): PaintPath => {
+  const boundary = rowHeightsOf(shape)
+    .slice(0, row)
+    .reduce((sum, height) => sum + height, 0);
+
+  return {
+    d: polyline(shape, [
+      [0, boundary / shape.h],
+      [1, boundary / shape.h],
+    ]),
+    stroke: gridInk(context, shape.opacity),
+    strokeWidth: 1,
+  };
+};
 
 /** The colour a header row's band paints in: the table's own fill, at least the band alpha. */
 const headerBandFill = (shape: TableShape, context: PaintContext): string =>
@@ -73,19 +79,24 @@ const headerBandFill = (shape: TableShape, context: PaintContext): string =>
   );
 
 /** The tinted band the header row wears, drawn over the table's own fill. */
-const headerBand = (shape: TableShape, context: PaintContext): PaintPath => ({
-  d: polygon(shape, [
-    [0, 0],
-    [1, 0],
-    [1, 1 / shape.rows.length],
-    [0, 1 / shape.rows.length],
-  ]),
-  fill: headerBandFill(shape, context),
-});
+const headerBand = (shape: TableShape, context: PaintContext): PaintPath => {
+  const headerH = tableCellBox(shape, 0, 0).h;
+
+  return {
+    d: polygon(shape, [
+      [0, 0],
+      [1, 0],
+      [1, headerH / shape.h],
+      [0, headerH / shape.h],
+    ]),
+    fill: headerBandFill(shape, context),
+  };
+};
 
 /**
- * Every cell's text, in reading order. A header cell is bold and measured bold,
- * so it reads as a heading rather than as a differently coloured cell; a cell
+ * Every cell's text, in reading order. A header cell is bold, centred and
+ * measured bold, so it reads as a heading rather than as a differently coloured
+ * cell, while body cells keep the table's own text style; a cell
  * with no words draws none. A cell's box is the one the grid derives, so the
  * editor's overlay and the canvas agree about where the text sits.
  */
@@ -109,15 +120,17 @@ const cellText = (
         continue;
       }
       const box = tableCellBox(shape, row, column);
+      const header = shape.headerRow && row === 0;
+      const cellStyle = header ? { ...style, align: 'center' as const } : style;
       text.push(
         ...textInBox(
           box,
           value,
-          style,
+          cellStyle,
           measure,
-          shape.headerRow && row === 0 ? headerFill : fill,
+          header ? headerFill : fill,
           {
-            bold: shape.headerRow && row === 0,
+            bold: header,
             origin: { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 },
             ...(shape.rotation === 0 ? {} : { rotation: shape.rotation }),
           }

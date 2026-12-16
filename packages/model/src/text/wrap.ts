@@ -72,10 +72,42 @@ const widthOf = (token: Token, size: number, measure: Measurer): number =>
   });
 
 /**
+ * The character chunks a word too wide for `maxWidth` breaks into: each chunk
+ * measures no wider than the box, except a single character wider than the
+ * box, which stands alone rather than looping forever.
+ */
+const splitLongWord = (
+  token: Token,
+  maxWidth: number,
+  size: number,
+  measure: Measurer
+): string[] => {
+  const chunks: string[] = [];
+  let chunk = '';
+  for (const char of token.text) {
+    if (
+      chunk !== '' &&
+      widthOf({ ...token, text: chunk + char }, size, measure) > maxWidth
+    ) {
+      chunks.push(chunk);
+      chunk = char;
+    } else {
+      chunk += char;
+    }
+  }
+  if (chunk !== '') {
+    chunks.push(chunk);
+  }
+
+  return chunks;
+};
+
+/**
  * The lines a label wraps into inside `maxWidth`, measured by `measure` at
- * `size`. Words break at whitespace, a word too wide for the box keeps its own
- * line rather than being cut, and a hard newline always breaks. Empty text has
- * no lines.
+ * `size`. Words break at whitespace, a word too wide for the box is hard-split
+ * into character chunks that fit — its last chunk starts the next line, so
+ * following words may join it — and a hard newline always breaks. Empty text
+ * has no lines.
  */
 export const wrapRuns = (
   runs: readonly Run[],
@@ -113,6 +145,23 @@ export const wrapRuns = (
     }
     const width = widthOf(token, size, measure);
     const space = pending === null ? 0 : widthOf(pending, size, measure);
+
+    if (token.text.trim() !== '' && width > maxWidth) {
+      if (lineRuns.length > 0) {
+        breakLine();
+      }
+      pending = null;
+      const chunks = splitLongWord(token, maxWidth, size, measure);
+      for (const [index, chunk] of chunks.entries()) {
+        const chunkToken: Token = { ...token, text: chunk };
+        append(chunkToken);
+        lineWidth = widthOf(chunkToken, size, measure);
+        if (index < chunks.length - 1) {
+          breakLine();
+        }
+      }
+      continue;
+    }
 
     if (lineRuns.length > 0 && lineWidth + space + width > maxWidth) {
       breakLine();

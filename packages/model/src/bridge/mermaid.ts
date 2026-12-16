@@ -1,6 +1,6 @@
 import type { Diagnostic } from '@kiyora/dsl';
 
-import { convertClassLine } from './mermaid-class';
+import { convertClassLine, prescanClassMembers } from './mermaid-class';
 import {
   flushMermaidClass,
   type MermaidClassState,
@@ -12,7 +12,11 @@ import {
   type FlowchartState,
   newFlowchartState,
 } from './mermaid-flowchart';
-import { convertSequenceLine } from './mermaid-sequence';
+import {
+  convertSequenceLine,
+  newSequenceState,
+  type SequenceState,
+} from './mermaid-sequence';
 import {
   cleanLabel,
   droppedLine,
@@ -136,10 +140,17 @@ export const convertMermaid = (source: string): MermaidConversion | null => {
   const diagnostics: Diagnostic[] = [];
   const outputs: string[] = [];
   const flow: FlowchartState = newFlowchartState();
+  const sequenceState: SequenceState | null =
+    found.family === 'sequence' ? newSequenceState() : null;
   const classState: MermaidClassState | null =
     found.family === 'erd' || found.family === 'class'
       ? newMermaidClassState(found.family)
       : null;
+  if (classState !== null && classState.kind === 'class') {
+    // Merge block-form and colon-form members per class before the
+    // single pass prints each class once at its first line.
+    prescanClassMembers(classState, lines, found.headerLine);
+  }
   let titleEmitted = false;
 
   for (let index = 0; index < lines.length; index += 1) {
@@ -184,7 +195,12 @@ export const convertMermaid = (source: string): MermaidConversion | null => {
     }
     const trailing = comment === null ? '' : ` //${comment}`;
     if (found.family === 'sequence') {
-      const converted = convertSequenceLine(code, line, diagnostics);
+      const converted = convertSequenceLine(
+        code,
+        line,
+        diagnostics,
+        sequenceState ?? newSequenceState()
+      );
       outputs.push(
         converted === null ? droppedLine(trimmed) : converted + trailing
       );

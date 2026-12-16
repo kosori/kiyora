@@ -14,6 +14,7 @@ import {
 	isBack,
 	isBidirectional,
 	isDotted,
+	NATIVE_REFUSED_FAMILIES,
 	resolveColor,
 	resolveCorner,
 	resolveFill,
@@ -32,6 +33,7 @@ import {
 describe('shapes', () => {
 	test('canonical shapes resolve to themselves, case-insensitively', () => {
 		expect(resolveShape('rectangle')).toBe('rectangle');
+		expect(resolveShape('stadium')).toBe('stadium');
 		expect(resolveShape('Cylinder')).toBe('cylinder');
 		expect(resolveShape('DOUBLE-CIRCLE')).toBe('double-circle');
 	});
@@ -337,6 +339,14 @@ describe('families', () => {
 			'sankey',
 			'infographic',
 			'chart',
+		]);
+		expect(NATIVE_REFUSED_FAMILIES).toEqual([
+			'timeline',
+			'venn',
+			'matrix',
+			'cycle',
+			'funnel',
+			'pyramid',
 		]);
 		expect(UNSUPPORTED_GRAPH_FAMILIES).toEqual(['wireframe']);
 	});

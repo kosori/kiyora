@@ -47,6 +47,28 @@ describe('parse', () => {
 		});
 	});
 
+	test('defaults bpmn to right while flowchart and orgchart default down', () => {
+		const bpmn = parse('bpmn\nA -> B');
+		assertGraph(bpmn.diagram);
+
+		expect(bpmn.diagram.direction).toBe('right');
+		expect(bpmn.diagram.nodes.map((node) => node.shape)).toEqual([
+			'rectangle',
+			'rectangle',
+		]);
+
+		for (const family of ['flowchart', 'orgchart']) {
+			const result = parse(`${family}\nA -> B`);
+			assertGraph(result.diagram);
+
+			expect(result.diagram.direction).toBe('down');
+			expect(result.diagram.nodes.map((node) => node.shape)).toEqual([
+				'rectangle',
+				'rectangle',
+			]);
+		}
+	});
+
 	test('drops a malformed edge and continues parsing later statements', () => {
 		const result = parse('A ->\nB\nC -> D');
 		assertGraph(result.diagram);
@@ -201,24 +223,27 @@ describe('parse', () => {
 		expect(node?.color).toBe('red');
 	});
 
-	test('statemachine diagram defaults nodes without explicit shape to rounded rectangles', () => {
+	test('statemachine diagram defaults nodes without explicit shape to stadiums', () => {
 		const result = parse(
-			'statemachine\nStateA -> StateB\nExplicit [diamond]\n'
+			'statemachine\nStateA -> StateB\nExplicit [diamond]\nBoxed [rectangle]\n'
 		);
 		assertGraph(result.diagram);
 
 		const stateA = result.diagram.nodes.find((n) => n.id === 'statea');
 		const stateB = result.diagram.nodes.find((n) => n.id === 'stateb');
 		const explicit = result.diagram.nodes.find((n) => n.id === 'explicit');
+		const boxed = result.diagram.nodes.find((n) => n.id === 'boxed');
 
-		expect(stateA?.shape).toBe('rectangle');
-		expect(stateA?.corner).toBe('rounded');
+		expect(stateA?.shape).toBe('stadium');
+		expect(stateA?.corner).toBeUndefined();
 
-		expect(stateB?.shape).toBe('rectangle');
-		expect(stateB?.corner).toBe('rounded');
+		expect(stateB?.shape).toBe('stadium');
+		expect(stateB?.corner).toBeUndefined();
 
 		expect(explicit?.shape).toBe('diamond');
 		expect(explicit?.corner).toBeUndefined();
+
+		expect(boxed?.shape).toBe('rectangle');
 	});
 
 	const findAsteriskNode = (diagram: GraphDiagram) =>
@@ -312,6 +337,75 @@ describe('parse', () => {
 				'last',
 			]);
 			expect(result.diagram.edges).toHaveLength(1);
+		}
+	});
+
+	test('refuses an unsupported header with trailing args by first token, and still parses the rest as a graph', () => {
+		const chart = parse('chart bar\nLater Node\nOther -> Last');
+
+		expect(chart.diagnostics).toEqual([
+			{
+				code: 'unsupported-family',
+				message: 'unsupported family "chart"',
+				severity: 'error',
+				span: {
+					end: { column: 5, line: 1 },
+					start: { column: 1, line: 1 },
+				},
+			},
+		]);
+		assertGraph(chart.diagram);
+		expect(chart.diagram.nodes.map((node) => node.id)).toEqual([
+			'later-node',
+			'other',
+			'last',
+		]);
+		expect(chart.diagram.edges).toHaveLength(1);
+
+		const timeline = parse('timeline 2020\nLater Node\nOther -> Last');
+
+		expect(timeline.diagnostics).toEqual([
+			{
+				code: 'unsupported-family',
+				message: 'unsupported family "timeline"',
+				severity: 'error',
+				span: {
+					end: { column: 8, line: 1 },
+					start: { column: 1, line: 1 },
+				},
+			},
+		]);
+		assertGraph(timeline.diagram);
+		expect(timeline.diagram.nodes.map((node) => node.id)).toEqual([
+			'later-node',
+			'other',
+			'last',
+		]);
+		expect(timeline.diagram.edges).toHaveLength(1);
+	});
+
+	test('draws a capitalised native word and a refusal word in a declaration as graph nodes', () => {
+		const capitalised = parse('Timeline\nA -> B');
+
+		expect(capitalised.diagnostics).toEqual([]);
+		assertGraph(capitalised.diagram);
+		expect(capitalised.diagram.nodes.map((node) => node.id)).toEqual([
+			'timeline',
+			'a',
+			'b',
+		]);
+		expect(capitalised.diagram.edges).toHaveLength(1);
+
+		for (const source of [
+			'timeline = X\ntimeline -> Y',
+			'venn -> db',
+			'chart = Revenue\nchart -> db',
+		]) {
+			const result = parse(source);
+
+			expect(result.diagnostics).toEqual([]);
+			assertGraph(result.diagram);
+			expect(result.diagram.edges.length).toBeGreaterThan(0);
 		}
 	});
 
@@ -801,6 +895,153 @@ Bob -> Alice: reply
 				'alice',
 				'carol',
 			]);
+		}
+	});
+
+	test('records flat block branches with depth, row spans, labels and separators', () => {
+		const source = `sequence
+loop "Daily" {
+Alice -> Bob: ping
+}
+alt Balance ok {
+Alice -> Bob: approve
+} else Balance low {
+Bob -> Alice: reject
+}
+par Both {
+Alice -> Bob: left
+} and {
+Bob -> Alice: right
+}
+loop Outer {
+opt Inner {
+Alice -> Bob: deep
+}
+}
+`;
+		const result = parse(source);
+		expect(result.diagnostics).toEqual([]);
+		if (result.diagram.kind === 'sequence') {
+			expect(result.diagram.blocks).toMatchObject([
+				{ depth: 0, endRow: 1, kind: 'loop', label: 'Daily', startRow: 0 },
+				{ depth: 0, endRow: 2, kind: 'alt', label: 'Balance ok', startRow: 1 },
+				{
+					depth: 0,
+					endRow: 3,
+					kind: 'alt',
+					label: 'Balance low',
+					sep: 'else',
+					startRow: 2,
+				},
+				{ depth: 0, endRow: 4, kind: 'par', label: 'Both', startRow: 3 },
+				{ depth: 0, endRow: 5, kind: 'par', sep: 'and', startRow: 4 },
+				{ depth: 0, endRow: 6, kind: 'loop', label: 'Outer', startRow: 5 },
+				{ depth: 1, endRow: 6, kind: 'opt', label: 'Inner', startRow: 5 },
+			]);
+			expect(result.diagram.blocks?.[0]?.span.start.line).toBe(2);
+			expect(result.diagram.blocks?.[2]?.span.start.line).toBe(7);
+			expect(result.diagram.blocks?.[6]?.span.start.line).toBe(16);
+			expect(result.diagram.messages).toHaveLength(6);
+		}
+	});
+
+	test('closes unclosed blocks at the last row, one error per open branch at its opening span', () => {
+		const result = parse(
+			'sequence\nloop Outer {\nopt Inner {\nAlice -> Bob: deep'
+		);
+
+		expect(result.diagnostics).toEqual([
+			{
+				code: 'unclosed-block',
+				message: 'unclosed loop block',
+				severity: 'error',
+				span: expect.objectContaining({
+					start: { column: 1, line: 2 },
+				}),
+			},
+			{
+				code: 'unclosed-block',
+				message: 'unclosed opt block',
+				severity: 'error',
+				span: expect.objectContaining({
+					start: { column: 1, line: 3 },
+				}),
+			},
+		]);
+		if (result.diagram.kind === 'sequence') {
+			expect(result.diagram.blocks).toMatchObject([
+				{ endRow: 1, kind: 'loop', startRow: 0 },
+				{ endRow: 1, kind: 'opt', startRow: 0 },
+			]);
+		}
+	});
+
+	test('errors on a stray closing brace or separator and consumes the line', () => {
+		const result = parse('sequence\n}\n} else {\nAlice -> Bob: hi');
+
+		expect(result.diagnostics).toEqual([
+			expect.objectContaining({
+				code: 'unmatched-block',
+				message: 'unmatched closing block',
+				severity: 'error',
+			}),
+			expect.objectContaining({
+				code: 'unmatched-block',
+				message: 'unmatched closing block',
+				severity: 'error',
+			}),
+		]);
+		expect(result.diagnostics.map((d) => d.span.start.line)).toEqual([2, 3]);
+		if (result.diagram.kind === 'sequence') {
+			expect(result.diagram.blocks).toBeUndefined();
+			expect(result.diagram.messages).toHaveLength(1);
+		}
+	});
+
+	test('warns on a braceless block opener, unless the line is a message from a participant named like a kind', () => {
+		const result = parse(
+			'sequence\nloop Daily\nloop -> Bob: hi\nAlice -> Bob: ok'
+		);
+
+		expect(result.diagnostics).toEqual([
+			expect.objectContaining({
+				code: 'unmatched-block',
+				message: '"loop Daily" opens no block',
+				severity: 'warning',
+			}),
+		]);
+		if (result.diagram.kind === 'sequence') {
+			expect(result.diagram.actors.map((a) => a.id)).toEqual([
+				'loop',
+				'bob',
+				'alice',
+			]);
+			expect(result.diagram.messages).toMatchObject([
+				{ from: 'loop', label: 'hi', to: 'bob' },
+				{ from: 'alice', label: 'ok', to: 'bob' },
+			]);
+			expect(result.diagram.blocks).toBeUndefined();
+		}
+	});
+
+	test('warns on a bare end, else or and, while an end named as a message end still parses', () => {
+		const result = parse('sequence\nend\nelse\nand\nAlice -> end: x');
+
+		expect(result.diagnostics.map((d) => d.message)).toEqual([
+			'"end" without a block',
+			'"else" without a block',
+			'"and" without a block',
+		]);
+		expect(
+			result.diagnostics.every(
+				(d) => d.code === 'unmatched-block' && d.severity === 'warning'
+			)
+		).toBe(true);
+		if (result.diagram.kind === 'sequence') {
+			expect(result.diagram.messages).toMatchObject([
+				{ from: 'alice', label: 'x', to: 'end' },
+			]);
+			expect(result.diagram.blocks).toBeUndefined();
 		}
 	});
 
