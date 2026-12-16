@@ -6,19 +6,27 @@ import {
   classMember,
   directionOutput,
   type MermaidClassState,
-  nativeName,
   relationOf,
   tokensOf,
   trailingOf,
 } from './mermaid-class-shared';
-import { cleanLabel, droppedLine, droppedWarning } from './mermaid-shared';
+import {
+  cleanLabel,
+  droppedLine,
+  droppedWarning,
+  splitMermaidComment,
+} from './mermaid-shared';
 
 /**
  * The `classDiagram` half of the Mermaid subset: class blocks become
  * native class blocks with name-first fields and methods behind the
  * `--` divider, namespaces become groups, quoted cardinalities become
  * crowfoot tokens, plain arrows the headless association, and styling
- * lines drop with a warning.
+ * lines drop with a warning. Members may be declared in block form or
+ * in the colon form (`Animal : +int age`); a pre-scan merges both forms
+ * per class into {@link MermaidClassState.classes} so each class prints
+ * once, at its first line, carrying every field and method either form
+ * gave it.
  */
 
 /** Styling and link lines dropped whole, by their leading word. */
@@ -32,20 +40,22 @@ const CLASS_DROPPED = new Set([
   'style',
 ]);
 
+/** What a `class …` declaration line names, before any state is touched. */
+type ParsedHeader = {
+  annotation: boolean;
+  content: string;
+  inline: boolean;
+  inner: string | null;
+  name: string;
+};
+
 /**
- * A `class …` declaration line: `class X {…}`, `class X {}`, or bare
- * `class X`, each becoming a native block — `{}` inline when it closes
- * on the line (the bare form earns no native reading, so it takes the
- * empty block), an open block otherwise. A `<<…>>` annotation on the
- * line warns and strips. `null` when the line declares no class.
+ * Parse a `class X {…}`, `class X {}`, `class X <<…>>` or bare `class X`
+ * line into its class name (annotation stripped, `annotation` set so the
+ * caller can warn), its same-line body content, and whether that body
+ * closes on the line. `null` when the line declares no class.
  */
-const classHeader = (
-  trimmed: string,
-  state: MermaidClassState,
-  line: number,
-  diagnostics: Diagnostic[],
-  trailing: string
-): string[] | null => {
+const parseClassHeader = (trimmed: string): ParsedHeader | null => {
   if (!/^class\s+/.test(trimmed)) {
     return null;
   }
@@ -53,47 +63,161 @@ const classHeader = (
   const brace = rest.indexOf('{');
   let namePart = brace === -1 ? rest : rest.slice(0, brace);
   const inner = brace === -1 ? null : rest.slice(brace + 1);
-  if (/<<.*?>>/.test(namePart)) {
-    diagnostics.push(droppedWarning(line, trimmed));
+  const annotation = /<<.*?>>/.test(namePart);
+  if (annotation) {
     namePart = namePart.replace(/\s*<<.*?>>\s*/g, ' ');
   }
   const name = cleanLabel(tokensOf(namePart.trim())[0] ?? '');
   if (name === '') {
     return null;
   }
-  state.declared.add(name.toLowerCase());
-  if (inner === null) {
-    return [`class ${nativeName(name)} {}${trailing}`];
+  const content = inner === null ? '' : inner.replace(/\}\s*$/, '').trim();
+  const inline = inner !== null && (inner.includes('}') || content !== '');
+
+  return { annotation, content, inline, inner, name };
+};
+
+/** What a colon-form member line names: the class and the member after its colon. */
+type ParsedColon = { member: string; name: string };
+
+/**
+ * Parse a colon-form line, `Name : member`, into its class name and the
+ * member it adds (a field like `+int age` or a method like `+run() void`).
+ * `null` when the line is no colon-form member: relations carry an arrow
+ * before their colon, so they never match.
+ */
+const parseColonMember = (trimmed: string): ParsedColon | null => {
+  const found = /^("(?:[^"\\]|\\.)*"|[^\s:]+)\s*:\s*(\S.*)$/.exec(trimmed);
+  if (found === null) {
+    return null;
   }
-  const content = inner.replace(/\}\s*$/, '').trim();
-  const isInline = inner.includes('}') || content !== '';
-  if (isInline && content === '') {
-    return [`class ${nativeName(name)} {}${trailing}`];
+  const name = cleanLabel(found[1] ?? '');
+  const member = (found[2] ?? '').trim();
+
+  return name === '' || member === '' ? null : { member, name };
+};
+
+/**
+ * The registry entry for `name`, created on first sight with the trailing
+ * comment `trailing` rides on its printed header when the creating line
+ * was a declaration.
+ */
+const entryFor = (
+  state: MermaidClassState,
+  name: string,
+  trailing = ''
+): ClassBlock => {
+  const key = name.toLowerCase();
+  const existing = state.classes.get(key);
+  if (existing !== undefined) {
+    return existing;
   }
-  // An open block buffers until its `}`; a same-line body is one member.
-  const block: ClassBlock = {
+  const entry: ClassBlock = {
     fields: [],
     inMethods: false,
     methods: [],
     name,
     trailing,
   };
-  if (content !== '') {
-    classMember(block, content, line, null, diagnostics);
-  }
-  if (isInline) {
-    return blockLines(block);
-  }
-  state.block = block;
+  state.classes.set(key, entry);
 
-  return [];
+  return entry;
 };
 
 /**
- * One `classDiagram` line converted into `outputs`: an open class block
- * buffers fields and methods until its close, a namespace becomes a
- * group, a relation buffers to the end, and a dropped line warns with a
- * comment left behind outside a block.
+ * Print a registry entry's merged block unless a line already printed
+ * it, declaring the name either way. Returns whether it printed.
+ */
+const emitEntry = (
+  state: MermaidClassState,
+  entry: ClassBlock,
+  outputs: string[]
+): boolean => {
+  const key = entry.name.toLowerCase();
+  state.declared.add(key);
+  if (state.emitted.has(key)) {
+    return false;
+  }
+  state.emitted.add(key);
+  outputs.push(...blockLines(entry));
+
+  return true;
+};
+
+/**
+ * Pre-scan every line after the header, merging block-form members (the
+ * classMember swap, divider and dropped-annotation rules) and colon-form
+ * members into the registry in first-appearance order. Diagnostics are
+ * discarded here; the single pass re-earns the annotation warnings at
+ * their own lines. Relations and dropped lines declare nothing.
+ */
+export const prescanClassMembers = (
+  state: MermaidClassState,
+  lines: readonly string[],
+  headerLine: number
+): void => {
+  let open: ClassBlock | null = null;
+  const scratch: Diagnostic[] = [];
+  for (let index = headerLine + 1; index < lines.length; index += 1) {
+    const { code, comment } = splitMermaidComment(lines[index] ?? '');
+    const trimmed = code.trim();
+    if (trimmed === '') {
+      continue;
+    }
+    if (open !== null) {
+      if (trimmed === '}') {
+        open = null;
+      } else {
+        classMember(open, trimmed, index + 1, comment, scratch);
+      }
+      continue;
+    }
+    if (/^title\b/i.test(trimmed)) {
+      continue;
+    }
+    if (directionOutput(trimmed, '') !== undefined) {
+      continue;
+    }
+    if (/^<<.*>>$/.test(trimmed)) {
+      continue;
+    }
+    const word = /^([A-Za-z]+)\b/.exec(trimmed)?.[1] ?? '';
+    if (CLASS_DROPPED.has(word)) {
+      continue;
+    }
+    if (/^namespace\s+/.test(trimmed) || trimmed === '}') {
+      continue;
+    }
+    const header = parseClassHeader(trimmed);
+    if (header !== null) {
+      const entry = entryFor(state, header.name, trailingOf(comment));
+      if (header.content !== '') {
+        classMember(entry, header.content, index + 1, null, scratch);
+      }
+      if (header.inner !== null && !header.inline) {
+        open = entry;
+      }
+      continue;
+    }
+    const colon = parseColonMember(trimmed);
+    if (colon !== null) {
+      const entry = entryFor(state, colon.name);
+      classMember(entry, colon.member, index + 1, comment, scratch);
+      continue;
+    }
+    const bare = /^("(?:[^"\\]|\\.)*"|\S+)$/.exec(trimmed);
+    if (bare !== null && !/^class\b/.test(trimmed)) {
+      entryFor(state, cleanLabel(bare[1] ?? ''));
+    }
+  }
+};
+
+/**
+ * One `classDiagram` line converted into `outputs`: a class's merged
+ * block prints at its first declaration or colon line and later lines
+ * for it print nothing, a namespace becomes a group, a relation buffers
+ * to the end, and a dropped line warns with a comment left behind
+ * outside a block.
  */
 export const convertClassLine = (
   code: string,
@@ -110,15 +234,16 @@ export const convertClassLine = (
     outputs.push(droppedLine(trimmed));
   };
 
-  const open = state.block;
-  if (open !== null) {
+  if (state.block !== null) {
+    // The block printed at its opening line from the pre-scan; interior
+    // lines only owe their annotation warnings and the closing comment.
     if (trimmed === '}') {
       state.block = null;
-      const lines = blockLines(open);
-      lines[lines.length - 1] = `${lines.at(-1) ?? ''}${trailing}`;
-      outputs.push(...lines);
-    } else {
-      classMember(open, trimmed, line, comment, diagnostics);
+      if (comment !== null) {
+        outputs.push(`//${comment}`);
+      }
+    } else if (/^<<.*>>$/.test(trimmed)) {
+      diagnostics.push(droppedWarning(line, trimmed));
     }
 
     return;
@@ -168,9 +293,25 @@ export const convertClassLine = (
     return;
   }
 
-  const header = classHeader(trimmed, state, line, diagnostics, trailing);
+  const header = parseClassHeader(trimmed);
   if (header !== null) {
-    outputs.push(...header);
+    if (header.annotation) {
+      diagnostics.push(droppedWarning(line, trimmed));
+    }
+    const entry = entryFor(state, header.name, trailing);
+    emitEntry(state, entry, outputs);
+    if (header.inner !== null && !header.inline) {
+      state.block = entry;
+    }
+
+    return;
+  }
+  const colon = parseColonMember(trimmed);
+  if (colon !== null) {
+    if (/^<<.*>>$/.test(colon.member)) {
+      diagnostics.push(droppedWarning(line, trimmed));
+    }
+    emitEntry(state, entryFor(state, colon.name), outputs);
 
     return;
   }
@@ -182,9 +323,7 @@ export const convertClassLine = (
   }
   const bare = /^("(?:[^"\\]|\\.)*"|\S+)$/.exec(trimmed);
   if (bare !== null && !/^class\b/.test(trimmed)) {
-    const name = cleanLabel(bare[1] ?? '');
-    state.declared.add(name.toLowerCase());
-    outputs.push(`class ${nativeName(name)} {}`);
+    emitEntry(state, entryFor(state, cleanLabel(bare[1] ?? '')), outputs);
 
     return;
   }

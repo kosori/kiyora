@@ -454,6 +454,16 @@ describe('mapping a sequence source onto a frame', () => {
     expect(paintedWords(painted)).toContain('check this');
   });
 
+  it('clamps a note over the first participants inside the frame', () => {
+    const shapes = mappedMeasured(
+      'sequence\nAl -> Bo: hello\nnote over Al, Bo: both'
+    );
+    const note = shapes.find((shape) => shape.kind === 'sticky');
+
+    // Unclamped, this 360-wide pair note would stamp at x 84, left of 100 + 8.
+    expect(note).toMatchObject({ text: 'both', w: 360, x: 108 });
+  });
+
   it('draws a self-message as a staircase loop back to the same lifeline', () => {
     const shapes = mapped(
       'sequence\nAlice -> Alice: self call\nAlice -> Bob: hello'
@@ -504,6 +514,80 @@ describe('mapping a sequence source onto a frame', () => {
       style: { dash: 'dashed' },
       text: 'later',
     });
+  });
+
+  it('stamps a block as an outline rectangle with its words at its head', () => {
+    const shapes = mapped(
+      'sequence\nloop Daily {\nAlice -> Bob: hello\n}\nalt Ok {\nBob -> Alice: reply\n} else Low {\nAlice -> Bob: done\n}'
+    );
+    const rects = shapes.filter(
+      (shape) =>
+        shape.kind === 'rectangle' && shape.style.fillStyle === 'outline'
+    );
+    const labels = shapes.filter(
+      (shape) =>
+        shape.kind === 'text' &&
+        ['loop [Daily]', 'alt [Ok]', 'else [Low]'].includes(shape.text ?? '')
+    );
+
+    expect(rects).toHaveLength(3);
+    for (const rect of rects) {
+      expect(rect).toMatchObject({
+        parentId: 'frame-1',
+        style: {
+          corner: 'sharp',
+          fillStyle: 'outline',
+          stroke: 'ink',
+          strokeWidth: 1.5,
+        },
+      });
+      expect(rect).not.toHaveProperty('text');
+    }
+    expect(labels.map((shape) => shape.text)).toEqual([
+      'loop [Daily]',
+      'alt [Ok]',
+      'else [Low]',
+    ]);
+    expect(labels[0]).toMatchObject({
+      h: 18,
+      parentId: 'frame-1',
+      textStyle: { align: 'left', size: 13, valign: 'top' },
+      w: 384,
+      x: 152,
+      y: 246,
+    });
+    // Paint order: participants, block rect/label pairs, lifelines, messages, title.
+    expect(shapes.map((shape) => shape.kind)).toEqual([
+      'rectangle',
+      'rectangle',
+      'rectangle',
+      'text',
+      'rectangle',
+      'text',
+      'rectangle',
+      'text',
+      'connector',
+      'connector',
+      'connector',
+      'connector',
+      'connector',
+      'text',
+    ]);
+    const painted = paintBoard(board(shapes), {
+      measure: fake,
+      theme: 'light',
+    });
+    expect(paintedWords(painted)).toEqual(
+      expect.arrayContaining(['loop [Daily]', 'alt [Ok]', 'else [Low]'])
+    );
+    expect(
+      paintedWords(
+        paintBoard(board(mapped('sequence\nopt {\nAlice -> Bob: hi\n}')), {
+          measure: fake,
+          theme: 'light',
+        })
+      )
+    ).toContain('opt');
   });
 
   it('stamps nothing for a sequence header with no participants', () => {

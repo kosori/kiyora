@@ -4,9 +4,23 @@ import { cleanLabel, droppedWarning } from './mermaid-shared';
 
 /**
  * The sequence half of the Mermaid subset: participants as declarations,
- * the common arrows respaced into the native tokens, and every construct
- * the native sequence grammar does not draw dropped with a warning.
+ * the common arrows respaced into the native tokens, fragments rewritten
+ * to the native brace spelling, `autonumber` baked into message labels,
+ * and every construct the native sequence grammar does not draw dropped
+ * with a warning.
  */
+
+/** What a converted sequence still owes its messages: the autonumber switch. */
+export type SequenceState = {
+  autonumber: boolean;
+  counter: number;
+};
+
+/** A fresh sequence conversion state. */
+export const newSequenceState = (): SequenceState => ({
+  autonumber: false,
+  counter: 0,
+});
 
 /** Mermaid sequence arrows the native grammar reads, and the token each becomes. */
 const SEQUENCE_ARROWS: Record<string, string> = {
@@ -20,20 +34,11 @@ const SEQUENCE_ARROWS: Record<string, string> = {
 
 /** Sequence lines the converter drops whole, by their leading word. */
 const SEQUENCE_DROPPED = new Set([
-  'and',
-  'autonumber',
   'box',
-  'break',
   'create',
   'destroy',
-  'else',
-  'end',
   'link',
   'links',
-  'loop',
-  'alt',
-  'opt',
-  'par',
   'rect',
 ]);
 
@@ -48,13 +53,15 @@ const isDrawnArrow = (token: string): boolean =>
 /**
  * One sequence line as native source, or `null` when the line is dropped.
  * Participants become `id = label` declarations; messages are respaced to
- * `from arrow to : label`; activations and notes pass through as written;
- * fragments drop whole.
+ * `from arrow to : label`, numbered once per line while `autonumber` holds;
+ * activations and notes pass through as written; fragments become brace
+ * blocks, their nesting left for the native parser to judge.
  */
 export const convertSequenceLine = (
   code: string,
   line: number,
-  diagnostics: Diagnostic[]
+  diagnostics: Diagnostic[],
+  state: SequenceState
 ): string | null => {
   const trimmed = code.trim();
   const drop = (): null => {
@@ -79,6 +86,31 @@ export const convertSequenceLine = (
 
   if (/^(?:activate|deactivate|note)\b/i.test(trimmed)) {
     return trimmed;
+  }
+
+  if (/^autonumber\b/i.test(trimmed)) {
+    state.autonumber = true;
+
+    return '';
+  }
+
+  const open = /^(loop|alt|opt|par|break)\b\s*(.*)$/i.exec(trimmed);
+  if (open !== null) {
+    const rest = cleanLabel(open[2] ?? '');
+
+    return `${open[1] ?? ''}${rest ? ` ${rest}` : ''} {`;
+  }
+
+  const separator = /^(else|and)\b\s*(.*)$/i.exec(trimmed);
+  if (separator !== null) {
+    const sep = (separator[1] ?? '').toLowerCase();
+    const rest = cleanLabel(separator[2] ?? '');
+
+    return rest ? `} ${sep} ${rest} {` : `} ${sep} {`;
+  }
+
+  if (/^end$/i.test(trimmed)) {
+    return '}';
   }
 
   const word = /^([A-Za-z]+)\b/.exec(trimmed)?.[1]?.toLowerCase() ?? '';
@@ -124,5 +156,11 @@ export const convertSequenceLine = (
     cleanLabel(last),
   ].join(' ');
 
-  return label ? `${chain} : ${cleanLabel(label)}` : chain;
+  let text = label ? cleanLabel(label) : '';
+  if (state.autonumber) {
+    state.counter += 1;
+    text = `${state.counter}. ${text}`.trimEnd();
+  }
+
+  return text ? `${chain} : ${text}` : chain;
 };

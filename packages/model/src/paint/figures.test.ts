@@ -281,6 +281,57 @@ describe("a group's bounds", () => {
     });
   });
 
+  it('pads a zero-box labelled group around its members, as a manual group paints', () => {
+    const manual = group({ h: 0, text: 'Manual', w: 0, x: 0, y: 0 });
+    const member = rectangle({
+      id: 'member-1',
+      parentId: 'group-1',
+      x: 20,
+      y: 30,
+    });
+
+    expect(shapeBounds(manual, [manual, member])).toEqual({
+      h: 136,
+      w: 152,
+      x: 4,
+      y: -10,
+    });
+  });
+
+  it('pads a labelled group around its stamped wider box, as a stretched lane paints', () => {
+    const lane = group({ h: 80, text: 'Lane', w: 200, x: 20, y: 30 });
+    const member = rectangle({
+      id: 'member-1',
+      parentId: 'group-1',
+      x: 20,
+      y: 30,
+    });
+
+    expect(shapeBounds(lane, [lane, member])).toEqual({
+      h: 136,
+      w: 232,
+      x: 4,
+      y: -10,
+    });
+  });
+
+  it('pads a labelled group around a stamped taller box, as a vertical lane paints', () => {
+    const lane = group({ h: 160, text: 'Lane', w: 120, x: 20, y: 30 });
+    const member = rectangle({
+      id: 'member-1',
+      parentId: 'group-1',
+      x: 20,
+      y: 30,
+    });
+
+    expect(shapeBounds(lane, [lane, member])).toEqual({
+      h: 216,
+      w: 152,
+      x: 4,
+      y: -10,
+    });
+  });
+
   it('keeps an unlabelled outer group raw around a labelled inner one', () => {
     const outer = group({ h: 1, w: 1, x: 999, y: 999 });
     const inner = group({
@@ -330,6 +381,38 @@ describe("a group's bounds", () => {
     expect(shapeBounds(outer, [outer, inner, member])).toEqual({
       h: 192,
       w: 184,
+      x: 8,
+      y: -30,
+    });
+  });
+
+  it('contributes a stretched labelled child at its stamped width to its labelled parent', () => {
+    const outer = group({ text: 'Outer' });
+    const inner = group({
+      h: 80,
+      id: 'group-2',
+      parentId: 'group-1',
+      text: 'Inner',
+      w: 200,
+      x: 40,
+      y: 50,
+    });
+    const member = rectangle({
+      id: 'member-1',
+      parentId: 'group-2',
+      x: 40,
+      y: 50,
+    });
+
+    expect(shapeBounds(inner, [outer, inner, member])).toEqual({
+      h: 136,
+      w: 232,
+      x: 24,
+      y: 10,
+    });
+    expect(shapeBounds(outer, [outer, inner, member])).toEqual({
+      h: 192,
+      w: 264,
       x: 8,
       y: -30,
     });

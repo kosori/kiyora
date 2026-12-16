@@ -51,15 +51,21 @@ export const loadCodeDrafts = (boardId: string): CodeDrafts => {
 };
 
 /**
- * Stores `drafts` for `boardId`. A refused write — a full or unavailable
- * storage — is silent: the typing still shows in this tab, it simply does
- * not survive a reload.
+ * Stores `drafts` for `boardId`, answering whether the write landed. A
+ * refused write — a full or unavailable storage — is otherwise silent: the
+ * typing still shows in this tab, it simply does not survive a reload.
  */
-export const saveCodeDrafts = (boardId: string, drafts: CodeDrafts): void => {
+export const saveCodeDrafts = (
+  boardId: string,
+  drafts: CodeDrafts
+): boolean => {
   try {
     localStorage.setItem(draftKey(boardId), JSON.stringify(drafts));
+
+    return true;
   } catch {
     // Storage refused the write; the drafts still hold for this tab.
+    return false;
   }
 };
 
@@ -76,6 +82,31 @@ export const clearFrameDraft = (
     ...(loaded.unbound === undefined ? {} : { unbound: loaded.unbound }),
     frames,
   };
+  saveCodeDrafts(boardId, drafts);
+
+  return drafts;
+};
+
+/**
+ * The drafts for `boardId` once frame `frameId`'s orphaned draft is dealt
+ * with, and that result stored: when no unbound draft holds the panel's text
+ * yet, the orphan becomes it, so deleting a linked frame does not strand the
+ * typing made inside it. An unbound draft already on record is the person's
+ * current work and is never overwritten — the orphan is only deleted.
+ */
+export const transferOrphanedDraft = (
+  boardId: string,
+  frameId: string
+): CodeDrafts => {
+  const loaded = loadCodeDrafts(boardId);
+  const orphan = loaded.frames?.[frameId];
+  if (orphan === undefined) {
+    return loaded;
+  }
+  const frames = Object.fromEntries(
+    Object.entries(loaded.frames ?? {}).filter(([id]) => id !== frameId)
+  );
+  const drafts: CodeDrafts = { frames, unbound: loaded.unbound ?? orphan };
   saveCodeDrafts(boardId, drafts);
 
   return drafts;

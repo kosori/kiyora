@@ -898,6 +898,153 @@ Bob -> Alice: reply
 		}
 	});
 
+	test('records flat block branches with depth, row spans, labels and separators', () => {
+		const source = `sequence
+loop "Daily" {
+Alice -> Bob: ping
+}
+alt Balance ok {
+Alice -> Bob: approve
+} else Balance low {
+Bob -> Alice: reject
+}
+par Both {
+Alice -> Bob: left
+} and {
+Bob -> Alice: right
+}
+loop Outer {
+opt Inner {
+Alice -> Bob: deep
+}
+}
+`;
+		const result = parse(source);
+		expect(result.diagnostics).toEqual([]);
+		if (result.diagram.kind === 'sequence') {
+			expect(result.diagram.blocks).toMatchObject([
+				{ depth: 0, endRow: 1, kind: 'loop', label: 'Daily', startRow: 0 },
+				{ depth: 0, endRow: 2, kind: 'alt', label: 'Balance ok', startRow: 1 },
+				{
+					depth: 0,
+					endRow: 3,
+					kind: 'alt',
+					label: 'Balance low',
+					sep: 'else',
+					startRow: 2,
+				},
+				{ depth: 0, endRow: 4, kind: 'par', label: 'Both', startRow: 3 },
+				{ depth: 0, endRow: 5, kind: 'par', sep: 'and', startRow: 4 },
+				{ depth: 0, endRow: 6, kind: 'loop', label: 'Outer', startRow: 5 },
+				{ depth: 1, endRow: 6, kind: 'opt', label: 'Inner', startRow: 5 },
+			]);
+			expect(result.diagram.blocks?.[0]?.span.start.line).toBe(2);
+			expect(result.diagram.blocks?.[2]?.span.start.line).toBe(7);
+			expect(result.diagram.blocks?.[6]?.span.start.line).toBe(16);
+			expect(result.diagram.messages).toHaveLength(6);
+		}
+	});
+
+	test('closes unclosed blocks at the last row, one error per open branch at its opening span', () => {
+		const result = parse(
+			'sequence\nloop Outer {\nopt Inner {\nAlice -> Bob: deep'
+		);
+
+		expect(result.diagnostics).toEqual([
+			{
+				code: 'unclosed-block',
+				message: 'unclosed loop block',
+				severity: 'error',
+				span: expect.objectContaining({
+					start: { column: 1, line: 2 },
+				}),
+			},
+			{
+				code: 'unclosed-block',
+				message: 'unclosed opt block',
+				severity: 'error',
+				span: expect.objectContaining({
+					start: { column: 1, line: 3 },
+				}),
+			},
+		]);
+		if (result.diagram.kind === 'sequence') {
+			expect(result.diagram.blocks).toMatchObject([
+				{ endRow: 1, kind: 'loop', startRow: 0 },
+				{ endRow: 1, kind: 'opt', startRow: 0 },
+			]);
+		}
+	});
+
+	test('errors on a stray closing brace or separator and consumes the line', () => {
+		const result = parse('sequence\n}\n} else {\nAlice -> Bob: hi');
+
+		expect(result.diagnostics).toEqual([
+			expect.objectContaining({
+				code: 'unmatched-block',
+				message: 'unmatched closing block',
+				severity: 'error',
+			}),
+			expect.objectContaining({
+				code: 'unmatched-block',
+				message: 'unmatched closing block',
+				severity: 'error',
+			}),
+		]);
+		expect(result.diagnostics.map((d) => d.span.start.line)).toEqual([2, 3]);
+		if (result.diagram.kind === 'sequence') {
+			expect(result.diagram.blocks).toBeUndefined();
+			expect(result.diagram.messages).toHaveLength(1);
+		}
+	});
+
+	test('warns on a braceless block opener, unless the line is a message from a participant named like a kind', () => {
+		const result = parse(
+			'sequence\nloop Daily\nloop -> Bob: hi\nAlice -> Bob: ok'
+		);
+
+		expect(result.diagnostics).toEqual([
+			expect.objectContaining({
+				code: 'unmatched-block',
+				message: '"loop Daily" opens no block',
+				severity: 'warning',
+			}),
+		]);
+		if (result.diagram.kind === 'sequence') {
+			expect(result.diagram.actors.map((a) => a.id)).toEqual([
+				'loop',
+				'bob',
+				'alice',
+			]);
+			expect(result.diagram.messages).toMatchObject([
+				{ from: 'loop', label: 'hi', to: 'bob' },
+				{ from: 'alice', label: 'ok', to: 'bob' },
+			]);
+			expect(result.diagram.blocks).toBeUndefined();
+		}
+	});
+
+	test('warns on a bare end, else or and, while an end named as a message end still parses', () => {
+		const result = parse('sequence\nend\nelse\nand\nAlice -> end: x');
+
+		expect(result.diagnostics.map((d) => d.message)).toEqual([
+			'"end" without a block',
+			'"else" without a block',
+			'"and" without a block',
+		]);
+		expect(
+			result.diagnostics.every(
+				(d) => d.code === 'unmatched-block' && d.severity === 'warning'
+			)
+		).toBe(true);
+		if (result.diagram.kind === 'sequence') {
+			expect(result.diagram.messages).toMatchObject([
+				{ from: 'alice', label: 'x', to: 'end' },
+			]);
+			expect(result.diagram.blocks).toBeUndefined();
+		}
+	});
+
 	test('delegates mindmap keyword to parseMindmap and extracts title and central node', () => {
 		const source = `mindmap
 title: Product Roadmap

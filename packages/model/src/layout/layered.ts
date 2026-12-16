@@ -2,6 +2,7 @@ import type { GraphDiagram } from '@kiyora/dsl';
 import type { Bounds } from '../paint/figures';
 import type { Measurer } from '../text/wrap';
 import { alignPlacements, alignSpine, pushOutOutsiders } from './alignment';
+import { placeInLanes } from './lanes';
 import { orderRanks } from './ordering';
 import {
   componentsOf,
@@ -69,6 +70,8 @@ export type LayoutOptions = {
   direction?: LayoutDirection;
   fontSize?: number;
   inset?: number;
+  /** Top-level group ids, in source order, laid out lane by lane; absent or empty keeps the global layout. */
+  lanes?: readonly string[];
   measure?: Measurer;
   sizeOf?: NodeSizeOf;
   /** `spine:` chains, each a group of node ids in chain order. */
@@ -86,6 +89,14 @@ export type LayoutOptions = {
  * of a group's padded box. A cycle is one
  * rank, a disconnected node joins the first rank, and an edge that names a
  * group is an edge from every member.
+ *
+ * With `lanes`, the layout instead partitions nodes by their outermost group
+ * among those ids (ungrouped nodes last, in a pseudo-lane), ranks and orders
+ * each lane on its intra-lane links only, and stacks the lanes as bands
+ * sharing one leading inset, every lane group boxed to the widest lane's
+ * width. Alignment, spine and push-out are skipped in lanes mode — per-lane
+ * alignment is deferred — while absent or empty `lanes` keeps the global
+ * layout above exactly.
  *
  * A node's size comes from `sizeOf` when the call names one, else from its
  * label's measured size when the call hands over a measurer, else the default
@@ -121,20 +132,6 @@ export const layoutGraph = (
   }
 
   const links = linksOf(diagram, members, nodeIndex);
-  const ranks = ranksOf(nodes.length, links, componentsOf(nodes.length, links));
-  const neighbours = crossRankNeighbours(nodes.length, links, ranks);
-  const groupIndex = new Map(
-    diagram.groups.map((group, index) => [group.id, index])
-  );
-  const byRank = orderRanks(
-    ranksByNode(ranks),
-    chains,
-    groupIndex,
-    neighbours,
-    ranks,
-    nodes.length
-  );
-  const horizontal = direction === 'right' || direction === 'left';
   const sizes = resolvedSizes(
     nodes,
     options.sizeOf ??
@@ -142,6 +139,79 @@ export const layoutGraph = (
         ? undefined
         : labelSizeOf(nodes, options.measure, options.fontSize)),
     LAYOUT_NODE
+  );
+  const groupIndex = new Map(
+    diagram.groups.map((group, index) => [group.id, index])
+  );
+  const horizontal = direction === 'right' || direction === 'left';
+  const laneIds = [...new Set(options.lanes ?? [])];
+  const laneSet = new Set(laneIds);
+
+  /** Every non-empty group's union box, a lane group stretched to `stretchMain` along the flow when it is positive. */
+  const deriveGroups = (
+    all: readonly (NodePlacement | undefined)[],
+    stretchMain: number
+  ): GroupPlacement[] => {
+    const derived: GroupPlacement[] = [];
+    for (const group of diagram.groups) {
+      const union = unionOf(
+        (members.get(group.id) ?? []).flatMap((index) => {
+          const placement = all[index];
+          return placement === undefined ? [] : [placement];
+        })
+      );
+      if (union === null) {
+        continue;
+      }
+      let box = union;
+      if (stretchMain > 0 && laneSet.has(group.id)) {
+        if (horizontal && direction === 'left') {
+          box = { ...box, w: stretchMain, x: box.x + box.w - stretchMain };
+        } else if (horizontal) {
+          box = { ...box, w: stretchMain };
+        } else if (direction === 'up') {
+          box = { ...box, h: stretchMain, y: box.y + box.h - stretchMain };
+        } else {
+          box = { ...box, h: stretchMain };
+        }
+      }
+      derived.push({ ...box, id: group.id });
+    }
+
+    return derived;
+  };
+
+  if (laneIds.length > 0) {
+    const { placements: lanePlacements, widestMain } = placeInLanes({
+      chains,
+      frame,
+      gap: LAYOUT_GAP,
+      groupIndex,
+      horizontal,
+      inset,
+      lanes: laneIds,
+      links,
+      nodes,
+      rankGap: LAYOUT_RANK_GAP,
+      reverse: direction === 'left' || direction === 'up',
+      sizes,
+    });
+    const placed = lanePlacements.filter(
+      (placement): placement is NodePlacement => placement !== undefined
+    );
+
+    return { groups: deriveGroups(lanePlacements, widestMain), nodes: placed };
+  }
+
+  const ranks = ranksOf(nodes.length, links, componentsOf(nodes.length, links));
+  const neighbours = crossRankNeighbours(nodes.length, links, ranks);
+  const byRank = orderRanks(
+    ranksByNode(ranks),
+    chains,
+    groupIndex,
+    neighbours,
+    ranks,
+    nodes.length
   );
   const mainSizes = rankMainSizes(byRank, sizes, horizontal);
   const mainOffsets = rankMainOffsets(mainSizes, LAYOUT_RANK_GAP);
@@ -230,19 +300,5 @@ export const layoutGraph = (
     (placement): placement is NodePlacement => placement !== undefined
   );
 
-  const groupPlacements: GroupPlacement[] = [];
-  for (const group of diagram.groups) {
-    const box = unionOf(
-      (members.get(group.id) ?? []).flatMap((index) => {
-        const placement = placements[index];
-        return placement === undefined ? [] : [placement];
-      })
-    );
-
-    if (box !== null) {
-      groupPlacements.push({ ...box, id: group.id });
-    }
-  }
-
-  return { groups: groupPlacements, nodes: placed };
+  return { groups: deriveGroups(placements, 0), nodes: placed };
 };

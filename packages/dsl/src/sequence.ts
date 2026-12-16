@@ -21,6 +21,8 @@ import type {
 	Diagnostic,
 	Message,
 	ParseResult,
+	SeqBlock,
+	SeqBlockKind,
 	SeqNote,
 	Span,
 } from './types';
@@ -89,6 +91,8 @@ export function parseSequence(source: string): ParseResult {
 		usedIds: new Set(),
 	};
 	const activations: Activation[] = [];
+	const blocks: SeqBlock[] = [];
+	const blockStack: SeqBlock[] = [];
 	const notes: SeqNote[] = [];
 	const activationCounts = new Map<string, number>();
 	let rowIndex = 0;
@@ -132,6 +136,90 @@ export function parseSequence(source: string): ParseResult {
 			} else {
 				title = unquote(keyedTitle[1]?.trim() ?? '');
 			}
+			continue;
+		}
+
+		const separatorWord = /^\}\s*(else|and)\b\s*(.*?)\s*\{$/i.exec(rawLine);
+		if (separatorWord) {
+			const current = blockStack.at(-1);
+			if (current === undefined) {
+				diagnostics.push({
+					code: 'unmatched-block',
+					message: 'unmatched closing block',
+					severity: 'error',
+					span: lineSpan,
+				});
+			} else {
+				current.endRow = rowIndex;
+				blockStack.pop();
+				const sepLabel = unquote(separatorWord[2]?.trim() ?? '');
+				const record: SeqBlock = {
+					depth: current.depth,
+					endRow: rowIndex,
+					kind: current.kind,
+					...(sepLabel ? { label: sepLabel } : {}),
+					sep: (separatorWord[1] ?? '').toLowerCase() as SeqBlock['sep'],
+					span: lineSpan,
+					startRow: rowIndex,
+				};
+				blocks.push(record);
+				blockStack.push(record);
+			}
+			continue;
+		}
+
+		if (/^\}$/.test(rawLine)) {
+			const current = blockStack.pop();
+			if (current === undefined) {
+				diagnostics.push({
+					code: 'unmatched-block',
+					message: 'unmatched closing block',
+					severity: 'error',
+					span: lineSpan,
+				});
+			} else {
+				current.endRow = rowIndex;
+			}
+			continue;
+		}
+
+		const openWord = /^(loop|alt|opt|par|break)\b\s*(.*?)\s*\{$/i.exec(rawLine);
+		if (openWord) {
+			const cond = unquote(openWord[2]?.trim() ?? '');
+			const record: SeqBlock = {
+				depth: blockStack.length,
+				endRow: rowIndex,
+				kind: (openWord[1] ?? '').toLowerCase() as SeqBlockKind,
+				...(cond ? { label: cond } : {}),
+				span: lineSpan,
+				startRow: rowIndex,
+			};
+			blocks.push(record);
+			blockStack.push(record);
+			continue;
+		}
+
+		if (
+			/^(loop|alt|opt|par|break)\b/i.test(rawLine) &&
+			findConnector(rawLine, ARROWS) === null
+		) {
+			diagnostics.push({
+				code: 'unmatched-block',
+				message: `"${rawLine}" opens no block`,
+				severity: 'warning',
+				span: lineSpan,
+			});
+			continue;
+		}
+
+		const bareWord = /^(end|else|and)$/i.exec(rawLine);
+		if (bareWord) {
+			diagnostics.push({
+				code: 'unmatched-block',
+				message: `"${(bareWord[1] ?? '').toLowerCase()}" without a block`,
+				severity: 'warning',
+				span: lineSpan,
+			});
 			continue;
 		}
 
@@ -280,11 +368,22 @@ export function parseSequence(source: string): ParseResult {
 		}
 	}
 
+	for (const record of blockStack) {
+		record.endRow = rowIndex;
+		diagnostics.push({
+			code: 'unclosed-block',
+			message: `unclosed ${record.kind} block`,
+			severity: 'error',
+			span: record.span,
+		});
+	}
+
 	return {
 		diagnostics,
 		diagram: {
 			...(activations.length > 0 ? { activations } : {}),
 			actors: state.actors,
+			...(blocks.length > 0 ? { blocks } : {}),
 			kind: 'sequence',
 			messages,
 			...(notes.length > 0 ? { notes } : {}),

@@ -94,8 +94,8 @@ test('a placed table paints its grid in the authored box', async ({ page }) => {
   expect(painted).toContain('M 300 180 L 660 180 L 660 360 L 300 360 Z');
   expect(painted).toContain('M 420 180 L 420 360');
   expect(painted).toContain('M 540 180 L 540 360');
-  expect(painted).toContain('M 300 240 L 660 240');
-  expect(painted).toContain('M 300 300 L 660 300');
+  expect(painted).toContain('M 300 249.231 L 660 249.231');
+  expect(painted).toContain('M 300 304.615 L 660 304.615');
 });
 
 test('typing into a cell repaints its words where the overlay sat, and one undo takes them back', async ({
@@ -108,7 +108,7 @@ test('typing into a cell repaints its words where the overlay sat, and one undo 
 
   const line = board(page).locator('text', { hasText: 'Plan' });
   await expect(line).toHaveText('Plan');
-  expect(await textAt(page)).toEqual({ x: '360', y: '212.4' });
+  expect(await textAt(page)).toEqual({ x: '360', y: '217.01538461538462' });
 
   await page.getByTestId('undo').click();
 
@@ -159,7 +159,8 @@ test('the exported SVG carries the cell words at the position the canvas painted
   ]);
   const svg = await readFile(await download.path(), 'utf8');
 
-  expect(svg).toContain(`<text x="${at.x ?? ''}" y="${at.y ?? ''}"`);
+  const svgY = String(Number(Number(at.y).toFixed(3)));
+  expect(svg).toContain(`<text x="${at.x ?? ''}" y="${svgY}"`);
   expect(svg).toContain('>Plan<');
 });
 
@@ -175,7 +176,7 @@ test('the inspector adds a row and a column, and the painted grid moves with the
   await expect(page.getByTestId('table-add-row')).toBeVisible();
   await page.getByTestId('table-add-row').click();
 
-  expect(await grid(page)).toContain('M 300 225 L 660 225');
+  expect(await grid(page)).toContain('M 300 232.941 L 660 232.941');
 
   await page.getByTestId('table-add-column').click();
 

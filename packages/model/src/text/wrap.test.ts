@@ -41,12 +41,28 @@ describe('wrapping a label inside its box', () => {
     expect(lines('aaaa bbbb', 40, 8)).toEqual([[run('aaaa bbbb')]]);
   });
 
-  it('keeps a word too long for the box on a line of its own rather than cutting it', () => {
+  it('hard-splits a word too long for the box into chunks that fit', () => {
     expect(lines('wide averylongword end', 40)).toEqual([
       [run('wide')],
-      [run('averylongword')],
+      [run('averylon')],
+      [run('gword')],
       [run('end')],
     ]);
+    expect(lines('averylongword', 40)).toEqual([
+      [run('averylon')],
+      [run('gword')],
+    ]);
+  });
+
+  it('keeps wrapping after the last chunk, on that chunk line', () => {
+    expect(lines('abcdefghij k', 40)).toEqual([
+      [run('abcdefgh')],
+      [run('ij k')],
+    ]);
+  });
+
+  it('places a character wider than the box alone on its own line', () => {
+    expect(lines('abc', 3)).toEqual([[run('a')], [run('b')], [run('c')]]);
   });
 
   it('breaks on a hard newline even when the line would fit', () => {

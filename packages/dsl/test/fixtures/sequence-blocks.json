@@ -1,0 +1,393 @@
+{
+  "diagnostics": [],
+  "diagram": {
+    "actors": [
+      {
+        "id": "alice",
+        "label": "Alice",
+        "span": {
+          "end": {
+            "column": 18,
+            "line": 3
+          },
+          "start": {
+            "column": 1,
+            "line": 3
+          }
+        }
+      },
+      {
+        "id": "bob",
+        "label": "Bob",
+        "span": {
+          "end": {
+            "column": 18,
+            "line": 3
+          },
+          "start": {
+            "column": 1,
+            "line": 3
+          }
+        }
+      }
+    ],
+    "blocks": [
+      {
+        "depth": 0,
+        "endRow": 1,
+        "kind": "loop",
+        "label": "Daily",
+        "span": {
+          "end": {
+            "column": 12,
+            "line": 2
+          },
+          "start": {
+            "column": 1,
+            "line": 2
+          }
+        },
+        "startRow": 0
+      },
+      {
+        "depth": 0,
+        "endRow": 2,
+        "kind": "alt",
+        "label": "Balance ok",
+        "span": {
+          "end": {
+            "column": 16,
+            "line": 5
+          },
+          "start": {
+            "column": 1,
+            "line": 5
+          }
+        },
+        "startRow": 1
+      },
+      {
+        "depth": 0,
+        "endRow": 3,
+        "kind": "alt",
+        "label": "Balance low",
+        "sep": "else",
+        "span": {
+          "end": {
+            "column": 20,
+            "line": 7
+          },
+          "start": {
+            "column": 1,
+            "line": 7
+          }
+        },
+        "startRow": 2
+      },
+      {
+        "depth": 0,
+        "endRow": 4,
+        "kind": "alt",
+        "span": {
+          "end": {
+            "column": 5,
+            "line": 10
+          },
+          "start": {
+            "column": 1,
+            "line": 10
+          }
+        },
+        "startRow": 3
+      },
+      {
+        "depth": 0,
+        "endRow": 5,
+        "kind": "alt",
+        "sep": "else",
+        "span": {
+          "end": {
+            "column": 8,
+            "line": 12
+          },
+          "start": {
+            "column": 1,
+            "line": 12
+          }
+        },
+        "startRow": 4
+      },
+      {
+        "depth": 0,
+        "endRow": 6,
+        "kind": "par",
+        "label": "Both",
+        "span": {
+          "end": {
+            "column": 10,
+            "line": 15
+          },
+          "start": {
+            "column": 1,
+            "line": 15
+          }
+        },
+        "startRow": 5
+      },
+      {
+        "depth": 0,
+        "endRow": 7,
+        "kind": "par",
+        "sep": "and",
+        "span": {
+          "end": {
+            "column": 7,
+            "line": 17
+          },
+          "start": {
+            "column": 1,
+            "line": 17
+          }
+        },
+        "startRow": 6
+      },
+      {
+        "depth": 0,
+        "endRow": 8,
+        "kind": "opt",
+        "label": "Cache hit",
+        "span": {
+          "end": {
+            "column": 15,
+            "line": 20
+          },
+          "start": {
+            "column": 1,
+            "line": 20
+          }
+        },
+        "startRow": 7
+      },
+      {
+        "depth": 0,
+        "endRow": 9,
+        "kind": "break",
+        "label": "Timeout",
+        "span": {
+          "end": {
+            "column": 15,
+            "line": 23
+          },
+          "start": {
+            "column": 1,
+            "line": 23
+          }
+        },
+        "startRow": 8
+      },
+      {
+        "depth": 0,
+        "endRow": 10,
+        "kind": "loop",
+        "label": "Outer",
+        "span": {
+          "end": {
+            "column": 12,
+            "line": 26
+          },
+          "start": {
+            "column": 1,
+            "line": 26
+          }
+        },
+        "startRow": 9
+      },
+      {
+        "depth": 1,
+        "endRow": 10,
+        "kind": "opt",
+        "label": "Inner",
+        "span": {
+          "end": {
+            "column": 11,
+            "line": 27
+          },
+          "start": {
+            "column": 1,
+            "line": 27
+          }
+        },
+        "startRow": 9
+      }
+    ],
+    "kind": "sequence",
+    "messages": [
+      {
+        "from": "alice",
+        "span": {
+          "end": {
+            "column": 18,
+            "line": 3
+          },
+          "start": {
+            "column": 1,
+            "line": 3
+          }
+        },
+        "to": "bob",
+        "label": "ping"
+      },
+      {
+        "from": "alice",
+        "span": {
+          "end": {
+            "column": 21,
+            "line": 6
+          },
+          "start": {
+            "column": 1,
+            "line": 6
+          }
+        },
+        "to": "bob",
+        "label": "approve"
+      },
+      {
+        "from": "bob",
+        "span": {
+          "end": {
+            "column": 20,
+            "line": 8
+          },
+          "start": {
+            "column": 1,
+            "line": 8
+          }
+        },
+        "to": "alice",
+        "label": "reject"
+      },
+      {
+        "from": "alice",
+        "span": {
+          "end": {
+            "column": 17,
+            "line": 11
+          },
+          "start": {
+            "column": 1,
+            "line": 11
+          }
+        },
+        "to": "bob",
+        "label": "one"
+      },
+      {
+        "from": "bob",
+        "span": {
+          "end": {
+            "column": 17,
+            "line": 13
+          },
+          "start": {
+            "column": 1,
+            "line": 13
+          }
+        },
+        "to": "alice",
+        "label": "two"
+      },
+      {
+        "from": "alice",
+        "span": {
+          "end": {
+            "column": 18,
+            "line": 16
+          },
+          "start": {
+            "column": 1,
+            "line": 16
+          }
+        },
+        "to": "bob",
+        "label": "left"
+      },
+      {
+        "from": "bob",
+        "span": {
+          "end": {
+            "column": 19,
+            "line": 18
+          },
+          "start": {
+            "column": 1,
+            "line": 18
+          }
+        },
+        "to": "alice",
+        "label": "right"
+      },
+      {
+        "from": "alice",
+        "span": {
+          "end": {
+            "column": 20,
+            "line": 21
+          },
+          "start": {
+            "column": 1,
+            "line": 21
+          }
+        },
+        "to": "bob",
+        "label": "cached"
+      },
+      {
+        "from": "alice",
+        "span": {
+          "end": {
+            "column": 19,
+            "line": 24
+          },
+          "start": {
+            "column": 1,
+            "line": 24
+          }
+        },
+        "to": "bob",
+        "label": "abort"
+      },
+      {
+        "from": "alice",
+        "span": {
+          "end": {
+            "column": 18,
+            "line": 28
+          },
+          "start": {
+            "column": 1,
+            "line": 28
+          }
+        },
+        "to": "bob",
+        "label": "deep"
+      },
+      {
+        "from": "alice",
+        "span": {
+          "end": {
+            "column": 18,
+            "line": 31
+          },
+          "start": {
+            "column": 1,
+            "line": 31
+          }
+        },
+        "to": "bob",
+        "label": "done"
+      }
+    ],
+    "title": ""
+  }
+}
