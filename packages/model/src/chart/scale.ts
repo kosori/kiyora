@@ -39,9 +39,13 @@ export const fractionOf = (value: number, span: ChartSpan): number => {
   return Math.min(1, Math.max(0, (value - span.min) / range));
 };
 
-/** A tick's label: a small value keeps a readable exponent rather than rounding to nothing. */
+/**
+ * A tick's label: a value under a hundredth keeps a readable exponent, so a
+ * step finer than three decimals rounds neither to nothing nor onto its
+ * neighbour — 0.0015 must not read as the 0.002 tick beside it.
+ */
 const tickLabel = (value: number): string =>
-  value !== 0 && Math.abs(value) < 0.001
+  value !== 0 && Math.abs(value) < 0.01
     ? value.toExponential(1)
     : formatNumber(value);
 
@@ -58,9 +62,11 @@ const NICE_STEPS = [1, 2, 2.5, 5, 10] as const;
 /**
  * The gridlines a span is read with. The step is a power of ten times one of the
  * four steps a reader recognises, so labels are 0, 5, 10 rather than 0, 3.7,
- * 7.4, and the same span always produces the same ticks. A zero-height span —
- * which cannot occur from `chartSpan` — still yields its one floor tick rather
- * than an empty axis.
+ * 7.4, and the same span always produces the same ticks. A normalised step
+ * within a relative epsilon of a nice step counts as that step: `10 ** -4` is
+ * inexact on some engines, and without the tolerance a span meant for step 5
+ * jumps to the next decade there. A zero-height span — which cannot occur
+ * from `chartSpan` — still yields its one floor tick rather than an empty axis.
  */
 export const chartTicks = (span: ChartSpan, count = 4): ChartTick[] => {
   const range = span.max - span.min;
@@ -73,7 +79,8 @@ export const chartTicks = (span: ChartSpan, count = 4): ChartTick[] => {
   const magnitude = 10 ** Math.floor(Math.log10(rough));
   const normal = rough / magnitude;
   const step =
-    magnitude * (NICE_STEPS.find((candidate) => normal <= candidate) ?? 10);
+    magnitude *
+    (NICE_STEPS.find((candidate) => normal <= candidate * (1 + 1e-9)) ?? 10);
   const first = Math.ceil(span.min / step - 1e-9) * step;
   const ticks: ChartTick[] = [];
 
